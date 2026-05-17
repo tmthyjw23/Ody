@@ -28,6 +28,11 @@ class TTSEngine:
             os.environ["PHONEMIZER_ESPEAK_LIBRARY"] = settings.espeak_lib_path
         
         logger.info(f"TTSEngine initialized. Espeak path: {os.environ.get('PHONEMIZER_ESPEAK_LIBRARY')}")
+        # Preload pipeline to reduce runtime latency
+        try:
+            self._get_pipeline()
+        except Exception as e:
+            logger.error(f"TTSEngine: Initial pipeline load failed: {e}")
 
     def _get_pipeline(self) -> KPipeline:
         if self._pipeline is None:

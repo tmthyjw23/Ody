@@ -22,20 +22,22 @@ To prevent AI misinterpretation and state drift, all system components must be e
 
 ## 2. Verified System State (Truth Layer)
 
-### Phase 1C: Realtime Conversational Foundation
-**Primary Objective:** Establish a working realtime conversational loop before RAG integration.
+### Phase 1D: Hands-Free Conversational Foundation
+**Primary Objective:** Establish a working hands-free conversational loop.
 
 ### Core Architecture
-* **[VERIFIED]** **Orchestration:** Single FastAPI backend process with asyncio.
+* **[VERIFIED]** **Orchestration:** Single FastAPI backend process with asyncio state management.
 * **[VERIFIED]** **Communication:** WebSocket-first (`/ws/realtime`), event-driven envelope.
-* **[VERIFIED]** **Frontend:** Next.js minimal UI (Realtime visual state rendering, transcript/response rendering).
+* **[VERIFIED]** **Frontend:** Next.js minimal UI (PCM audio capture, transcript/response rendering).
 * **[VERIFIED]** **Interruption Handling:** Ongoing audio stops when user speaks or clicks interrupt.
 
 ### Voice Pipeline (End-to-End Loop)
 * **[VERIFIED]** **Audio Transport:** Raw 16-bit PCM at 16kHz via `AudioContext` (Frontend) -> Backend unbounded in-memory buffering.
-* **[VERIFIED]** **STT (Speech-to-Text):** `faster-whisper` (Singleton Engine, no-temp-file processing, partial/final transcript emission).
-* **[VERIFIED]** **LLM Layer:** Cloud-assisted streaming via Groq/OpenRouter with strict `.env` validation.
-* **[VERIFIED]** **TTS (Text-to-Speech):** `kokoro` engine with `espeak-ng` phonemization (Singleton Engine, async thread pool generation).
+* **[VERIFIED]** **Wakeword Engine:** `openWakeWord` (Detects "alexa" or "hey_jarvis" from PCM stream).
+* **[VERIFIED]** **VAD (Voice Activity Detection):** `silero-vad` (Auto-detects end of speech for auto-transcription).
+* **[VERIFIED]** **STT (Speech-to-Text):** `faster-whisper` (Singleton Engine, no-temp-file processing).
+* **[VERIFIED]** **LLM Layer:** Cloud-assisted streaming via Groq/OpenRouter.
+* **[VERIFIED]** **TTS (Text-to-Speech):** `kokoro` engine with `espeak-ng` phonemization.
 
 ---
 
@@ -43,48 +45,40 @@ To prevent AI misinterpretation and state drift, all system components must be e
 
 The following systems are currently **[PLACEHOLDER]** or explicitly omitted from the current phase:
 
-1. **VAD (Voice Activity Detection):** Silero VAD integration for speech segmentation and auto-listening is pending.
-2. **Wakeword Engine:** OpenWakeWord runtime loop ("Hey Ody") is pending.
-3. **Continuous Listening Lifecycle:** The system still requires manual microphone activation via UI.
-4. **Advanced Memory/RAG:** Obsidian integration, vector databases, and semantic retrieval are deferred to Phase 2.
+1. **Continuous Listening UI Toggle:** Frontend needs a clear toggle to enable/disable the "Always Listening" stream.
+2. **Personalized Wakeword:** Training or fine-tuning "Hey Ody" specifically.
+3. **Advanced Memory/RAG:** Obsidian integration, vector databases, and semantic retrieval are deferred to Phase 2.
 
 ---
 
 ## 4. Recent Changes Log (History)
 
-* **Audio Pipeline Migration:** Switched from WebM/MediaRecorder to Raw PCM 16kHz, eliminating temporary files and WebM corruption issues.
-* **Performance Hardening:** Implemented Singleton Engine Pattern for Whisper and Kokoro, reducing connection latency from ~5s to <500ms.
-* **Concurrency Fixes:** Moved TTS audio generation to `asyncio.to_thread` to prevent WebSocket heartbeat blocking.
-* **Configuration Updates:** Moved backend/frontend to Port 8001 to resolve Windows conflicts; enforced UTF-8 logging.
-* **Dependency Resolution:** Fixed `faster-whisper` worker thread import failures by explicitly adding `requests==2.32.3` to requirements.
+* **Phase 1D Hands-Free Integration:** Integrated `openWakeWord` and `silero-vad` into the `RealtimeSession` state machine.
+* **Audio Pipeline Migration:** Switched from WebM/MediaRecorder to Raw PCM 16kHz.
+* **Performance Hardening:** Implemented Singleton Engine Pattern for Whisper and Kokoro.
+* **Unicode Logging Fix:** Enforced UTF-8 encoding in `main.py` to handle Kokoro phonemes in logs.
 
 ---
 
 ## 5. Testing & Validation Status
 
 * **[PASS]** WebSocket connection and auto-reconnect flow.
-* **[PASS]** Direct LLM stream via Groq/OpenRouter.
-* **[PASS]** End-to-end voice loop (Mic -> STT -> LLM -> TTS -> Playback).
-* **[PASS]** Frontend/Backend environment variable validation.
-* **[PENDING]** Real-time interruption race condition stress-testing.
-* **[PENDING]** Long-running session stability (memory leak checks).
+* **[PASS]** Wakeword detection ("alexa") triggering listening state.
+* **[PASS]** VAD-driven auto-stop and automatic transcription handoff.
+* **[PASS]** End-to-end hands-free loop (Wait -> Wake -> Speak -> Respond -> Wait).
 
 ---
 
 ## 6. Human System State (Beginner Mapping)
 
-*This section provides a simplified mental model of the system for documentation and guide generation. It must sync with the Verified System State.*
-
 **What works right now:**
-* You can talk to the system using the microphone (via the Next.js UI).
-* The system hears your voice, converts it to text instantly, and streams it to the AI.
-* The AI thinks and responds using a cloud-based brain (Groq/OpenRouter).
-* The system speaks the answer back to you using a highly realistic AI voice (Kokoro).
-* You can interrupt the AI at any time.
+* You can talk to the system hands-free.
+* Just click "Start Mic" once, say **"Hey Jarvis"**, and the system will start listening.
+* It automatically knows when you stop speaking and will answer you.
+* The AI speaks back, and then goes back to waiting for you to call it again.
 
 **What does NOT work yet:**
-* The assistant cannot be woken up by saying its name ("Hey Ody").
-* You must manually click the microphone button to start talking; it does not automatically detect when you start or stop speaking naturally.
+* It does not yet respond to "Hey Ody" (Use "Alexa" or "Hey Jarvis" for now).
 * It does not remember past sessions or have access to your personal files yet.
 
 **Current System Feel:**

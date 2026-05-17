@@ -1,13 +1,13 @@
-# GUIDE PHASE 1C (UNTUK PEMULA TOTAL)
+# GUIDE PHASE 1D (UNTUK PEMULA TOTAL)
 
-Panduan ini untuk fase saat ini: **Voice Output + Full Voice Loop Closure (Optimized PCM)**.
+Panduan ini untuk fase saat ini: **Hands-Free Experience (Wakeword & VAD)**.
 
 ## 1) Apa yang sudah bisa sekarang?
 
-1. **Optimized Voice Pipeline**: Menggunakan **Raw PCM 16kHz**. Lebih stabil, lebih cepat, dan tidak ada lagi suara "kresek" karena error format audio.
-2. **Voice-to-Voice Loop**: Kamu bicara -> Ody dengar (STT) -> Ody mikir (LLM) -> **Ody bicara balik (TTS)**.
-3. **High Quality Voice**: Menggunakan engine `Kokoro` yang suaranya lebih natural dan ringan.
-4. **Interruption**: Kamu bisa memotong pembicaraan Ody dengan klik `Interrupt` atau langsung bicara lagi (klik mic).
+1. **Always Listening**: Cukup klik `Start Mic` satu kali, dan Ody akan menunggu panggilannmu.
+2. **Wakeword Detection**: Panggil Ody dengan kata **"Hey Jarvis"**.
+3. **Auto-Stop (VAD)**: Kamu tidak perlu klik `Stop Mic`. Ody akan tahu sendiri kapan kamu berhenti bicara dan langsung menjawab.
+4. **Full Loop**: Wakeword -> Bicara -> Ody Jawab -> Ody kembali menunggu Wakeword.
 
 ## 2) Persiapan SEBELUM Debugging (WAJIB)
 
@@ -16,29 +16,13 @@ Jika ada error atau suara tidak muncul, lakukan langkah-langkah persiapan ini du
 ### A. Verifikasi Dependency Utama
 Buka Terminal dan jalankan perintah ini satu per satu untuk memastikan pondasinya kuat:
 
-1. **Cek espeak-ng (Penting untuk Kokoro):**
-   ```powershell
-   & 'C:\Program Files\eSpeak NG\espeak-ng.exe' --version
-   ```
-   *Jika error: Pastikan sudah install espeak-ng dari GitHub Releases.*
-
-2. **Cek Library Python:**
+1. **Cek Library Python (Tambahan Hands-Free):**
    ```powershell
    cd d:\Ody\backend
-   .venv\Scripts\python.exe -c "import kokoro; import soundfile; import faster_whisper; import numpy; import scipy; print('✓ Semua library terpasang')"
+   .venv\Scripts\python.exe -c "import openwakeword; import torch; import numpy; print('✓ Wakeword & VAD Ready')"
    ```
 
-### B. Cek File `.env`
-Pastikan pengaturan TTS sudah masuk di `d:\Ody\.env`:
-```env
-JARVIS_TTS_ENABLED=true
-JARVIS_TTS_VOICE=af_heart
-JARVIS_TTS_SPEED=1.0
-# Path ini harus benar jika espeak-ng tidak ada di PATH Windows
-JARVIS_ESPEAK_LIB_PATH=C:\Program Files\eSpeak NG\libespeak-ng.dll
-```
-
-### C. Penting: Izin Audio Browser (Chrome/Edge)
+### B. Penting: Izin Audio Browser (Chrome/Edge)
 Browser tidak akan memutar suara secara otomatis jika Anda belum berinteraksi dengan halaman.
 *   **Tindakan:** Segera setelah membuka `http://localhost:3000`, **klik di mana saja** (misal klik judul "HERMES") agar browser mengizinkan Ody untuk bersuara.
 
@@ -61,38 +45,26 @@ npm run dev
 
 ---
 
-## 4) Langkah Testing Phase 1C (PCM Version)
+## 4) Langkah Testing Phase 1D (Hands-Free)
 
 1. Buka `http://localhost:3000`.
-2. Pastikan status `WebSocket Connected`.
-3. Klik `Start Mic`. Status di bawah harus tertulis: `Mic streaming (PCM 16kHz)`.
-4. Katakan "Halo Ody, siapa namamu?", lalu klik `Stop Mic`.
-5. **Tunggu sejenak**:
-   - Area `Transcript` akan muncul suara kamu (terkonversi sangat cepat).
-   - Area `Assistant` akan muncul teks jawaban.
-   - **Speaker kamu akan mengeluarkan suara Ody.**
+2. Klik `Start Mic` sekali. (Status: `Mic streaming (PCM 16kHz)`).
+3. **Panggil**: Katakan "Alexa" (atau "Hey Jarvis").
+4. **Lihat Orb**: Orb akan berdenyut (Listening) saat Wakeword terdeteksi.
+5. **Bicara**: Tanyakan sesuatu, misal "Apa kabar?".
+6. **Diam**: Berhenti bicara selama ~1 detik. Ody akan otomatis memproses jawaban.
+7. **Dengar**: Ody akan menjawab lewat suara. Setelah selesai, Ody kembali ke mode menunggu panggilan.
 
 ---
 
-## 5) Troubleshooting (Panduan Debugging Cepat)
+## 5) Troubleshooting Wakeword
 
-### Masalah: "Ody Menjawab tapi Tidak Ada Suara"
-1. **Interaksi User**: Browser (Chrome/Edge) melarang suara otomatis jika kamu belum klik apa pun di halaman. Klik area mana saja di UI dulu (Sangat Penting!).
-2. **Cek Log Backend**: Apakah ada error `TTS generation failed`? Jika ya, biasanya karena `espeak-ng` tidak terbaca.
-3. **Cek Volume**: Pastikan tab browser tidak di-mute.
+### Masalah: "Ody Tidak Menjawab saat Dipanggil"
+1. Pastikan volume mic Anda cukup keras.
+2. Cek log backend: Apakah ada tulisan `Wakeword detected`?
+3. Coba panggil dengan nada yang jelas dan jeda sedikit setelah kata "Alexa".
 
-### Masalah: "Error: TTS generation failed: ... PHONEMIZER_ESPEAK_LIBRARY"
-1. Cek file `d:\Ody\backend\config.py` atau `.env`.
-2. Pastikan `JARVIS_ESPEAK_LIB_PATH` mengarah ke file `.dll` yang benar (biasanya di `C:\Program Files\eSpeak NG\libespeak-ng.dll`).
-
-### Masalah: "Ody Bicara Terlalu Cepat/Lambat"
-Ubah `JARVIS_TTS_SPEED` di `.env` (misal: `0.8` untuk lebih lambat, `1.2` untuk lebih cepat), lalu restart backend.
-
----
-
-## 6) Checklist Sukses Phase 1C (PCM)
-- [ ] `espeak-ng --version` jalan di terminal.
-- [ ] `numpy` dan `scipy` sudah terinstall di venv.
-- [ ] UI menunjukkan status `Mic streaming (PCM 16kHz)` saat aktif.
-- [ ] Browser memutar suara secara otomatis setelah klik pertama.
-- [ ] Klik `Interrupt` saat Ody bicara berhasil menghentikan suara.
+### Masalah: "Ody Memotong Pembicaraan Saya Terlalu Cepat"
+Ini berkaitan dengan sensitivitas VAD. Pastikan Anda bicara dengan jelas dan tanpa jeda yang terlalu panjang di tengah kalimat.
+terlalu panjang di tengah kalimat.
+tengah kalimat.

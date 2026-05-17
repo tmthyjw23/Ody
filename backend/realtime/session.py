@@ -10,15 +10,21 @@ from typing import Any
 from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
+import numpy as np
 from backend.audio.buffer import AudioBuffer
+from backend.audio.vad import VADEngine
 from backend.config import settings
 from backend.llm.client import LLMClient
 from backend.stt.engine import STTEngine
 from backend.tts.engine import TTSEngine
+from backend.wakeword.engine import WakewordEngine
 from backend.websocket.events import event
 
 logger = logging.getLogger("jarvis")
 
+# Session States
+STATE_WAITING_FOR_WAKEWORD = "waiting_for_wakeword"
+STATE_ACTIVE_LISTENING = "active_listening"
 
 @dataclass
 class RealtimeSession:
@@ -26,6 +32,8 @@ class RealtimeSession:
     llm_client: LLMClient
     stt_engine: STTEngine
     tts_engine: TTSEngine
+    wakeword_engine: WakewordEngine
+    vad_engine: VADEngine
     current_task: asyncio.Task[None] | None = None
     partial_stt_task: asyncio.Task[None] | None = None
     interrupted: asyncio.Event = field(default_factory=asyncio.Event)
@@ -33,6 +41,9 @@ class RealtimeSession:
     audio_stream_active: bool = False
     audio_chunk_seq: int = 0
     last_partial_text: str = ""
+    
+    # New Hands-free state
+    state: str = STATE_WAITING_FOR_WAKEWORD
 
     async def handle_message(self, message: dict[str, Any]) -> None:
         event_name = str(message.get("event", "")).strip()
@@ -43,13 +54,12 @@ class RealtimeSession:
             return
 
         if event_name == "simulate_wakeword":
-            await self.interrupt_generation()
-            await self.send("wakeword_detected", {"wakeword": "hey hermes"})
-            await self.send("listening_started", {})
+            await self._on_wakeword_detected("simulated")
             return
 
         if event_name == "interrupt":
             await self.interrupt_generation()
+            self.state = STATE_WAITING_FOR_WAKEWORD
             await self.send("assistant_idle", {"reason": "interrupted"})
             return
 
@@ -67,11 +77,13 @@ class RealtimeSession:
             self.audio_stream_active = True
             self.audio_chunk_seq = 0
             self.last_partial_text = ""
+            self.state = STATE_WAITING_FOR_WAKEWORD
+            self.vad_engine.reset()
             await self.send(
                 "audio_stream_started",
                 {
-                    "mime_type": str(payload.get("mime_type", "audio/webm")),
-                    "chunk_ms": int(payload.get("chunk_ms", 300)),
+                    "mime_type": str(payload.get("mime_type", "audio/l16")),
+                    "chunk_ms": int(payload.get("chunk_ms", 250)),
                 },
             )
             return
@@ -81,26 +93,103 @@ class RealtimeSession:
             return
 
         if event_name == "audio_stream_stop":
-            self.audio_stream_active = False
-            if self.partial_stt_task and not self.partial_stt_task.done():
-                self.partial_stt_task.cancel()
-                try:
-                    await self.partial_stt_task
-                except asyncio.CancelledError:
-                    pass
-            self.partial_stt_task = None
-
-            final_text = await self._run_final_transcription()
-            summary = self.audio_buffer.summary()
-            if final_text:
-                summary["transcript_final"] = final_text
-            await self.send("audio_stream_stopped", summary)
-            if final_text:
-                await self.interrupt_generation()
-                self.current_task = asyncio.create_task(self._run_conversation_turn(final_text))
+            await self._stop_listening_and_transcribe(manual=True)
             return
 
         await self.send("error", {"message": f"Unknown event: {event_name}"})
+
+    async def _on_wakeword_detected(self, wakeword_name: str) -> None:
+        logger.info(f"Transitioning to ACTIVE_LISTENING via: {wakeword_name}")
+        await self.interrupt_generation()
+        self.state = STATE_ACTIVE_LISTENING
+        self.audio_buffer.clear() # Clear wakeword audio from buffer
+        self.vad_engine.reset()
+        await self.send("wakeword_detected", {"wakeword": wakeword_name})
+        await self.send("listening_started", {})
+
+    async def _stop_listening_and_transcribe(self, manual: bool = False) -> None:
+        if manual:
+            self.audio_stream_active = False
+            
+        if self.partial_stt_task and not self.partial_stt_task.done():
+            self.partial_stt_task.cancel()
+            try:
+                await self.partial_stt_task
+            except asyncio.CancelledError:
+                pass
+        self.partial_stt_task = None
+
+        final_text = await self._run_final_transcription()
+        summary = self.audio_buffer.summary()
+        if final_text:
+            summary["transcript_final"] = final_text
+        await self.send("audio_stream_stopped", summary)
+        
+        # Reset to waiting for wakeword for next turn
+        self.state = STATE_WAITING_FOR_WAKEWORD
+        self.audio_buffer.clear()
+        
+        if final_text:
+            await self.interrupt_generation()
+            self.current_task = asyncio.create_task(self._run_conversation_turn(final_text))
+
+    async def _handle_audio_chunk(self, payload: dict[str, Any]) -> None:
+        chunk_b64 = str(payload.get("chunk", "")).strip()
+        # Ensure we use audio/l16 as default if not specified or coming from PCM stream
+        mime_type = str(payload.get("mime_type", "audio/l16")).strip()
+        if not mime_type or mime_type == "audio/webm": # Override if frontend sends webm but data is PCM
+             mime_type = "audio/l16"
+             
+        try:
+            seq = int(payload.get("seq", self.audio_chunk_seq + 1))
+        except (TypeError, ValueError):
+            return
+
+        if not chunk_b64 or not self.audio_stream_active:
+            return
+
+        try:
+            raw = base64.b64decode(chunk_b64, validate=True)
+            # Convert to float32 for engines
+            audio_float32 = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        except Exception as e:
+            logger.error(f"Failed to decode or convert audio chunk: {e}")
+            return
+
+        self.audio_chunk_seq = seq
+        
+        # 1. ALWAYS LISTEN FOR WAKEWORD (if waiting)
+        if self.state == STATE_WAITING_FOR_WAKEWORD:
+            detected = self.wakeword_engine.process_audio(audio_float32)
+            if detected:
+                await self._on_wakeword_detected(detected)
+                return # Skip buffering the wakeword itself
+
+        # 2. IF ACTIVE, BUFFER AND PROCESS VAD/STT
+        if self.state == STATE_ACTIVE_LISTENING:
+            self.audio_buffer.append_chunk(raw=raw, seq=seq, mime_type=mime_type)
+            
+            # Auto-stop via VAD
+            if self.vad_engine.process_audio(audio_float32):
+                logger.info("VAD detected end of speech. Auto-stopping transcription turn.")
+                # We don't stop the mic stream, just the current turn and transcribe
+                await self._stop_listening_and_transcribe(manual=False)
+                return
+
+            # Also emit partial transcripts so the user sees something happening
+            await self._maybe_emit_partial_transcript()
+        
+        # Send receipt back for monitoring
+        await self.send(
+            "audio_chunk_received",
+            {
+                "seq": seq,
+                "chunk_bytes": len(raw),
+                "chunk_count": self.audio_buffer.chunk_count,
+                "buffered_bytes": self.audio_buffer._total_bytes,
+                "state": self.state
+            },
+        )
 
     async def _run_conversation_turn(self, user_text: str) -> None:
         try:
@@ -157,45 +246,6 @@ class RealtimeSession:
             logger.error(f"Conversation turn error: {error}")
             await self.send("error", {"message": str(error)})
             await self.send("assistant_idle", {"reason": "error"})
-
-    async def _handle_audio_chunk(self, payload: dict[str, Any]) -> None:
-        chunk_b64 = str(payload.get("chunk", "")).strip()
-        mime_type = str(payload.get("mime_type", "audio/webm")).strip() or "audio/webm"
-        try:
-            seq = int(payload.get("seq", self.audio_chunk_seq + 1))
-        except (TypeError, ValueError):
-            await self.send("error", {"message": "audio_chunk payload.seq must be a number"})
-            return
-
-        if not chunk_b64:
-            await self.send("error", {"message": "audio_chunk payload.chunk is empty"})
-            return
-
-        if not self.audio_stream_active:
-            # Drop chunks if they arrive while mic is supposedly off.
-            # This prevents "late" MediaRecorder chunks from triggering a second conversation turn.
-            return
-
-        try:
-            raw = base64.b64decode(chunk_b64, validate=True)
-        except (binascii.Error, ValueError):
-            await self.send("error", {"message": "Invalid base64 audio chunk"})
-            return
-
-        self.audio_chunk_seq = seq
-        self.audio_buffer.append_chunk(raw=raw, seq=seq, mime_type=mime_type)
-        summary = self.audio_buffer.summary()
-        await self.send(
-            "audio_chunk_received",
-            {
-                "seq": seq,
-                "chunk_bytes": len(raw),
-                "chunk_count": summary["chunk_count"],
-                "buffered_bytes": summary["buffered_bytes"],
-            },
-        )
-
-        await self._maybe_emit_partial_transcript()
 
     async def _maybe_emit_partial_transcript(self) -> None:
         if not settings.stt_enabled:

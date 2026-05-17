@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import codecs
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -10,6 +11,8 @@ from backend.llm.client import LLMClient
 from backend.realtime.session import RealtimeSession
 from backend.stt.engine import STTEngine
 from backend.tts.engine import TTSEngine
+from backend.wakeword.engine import WakewordEngine
+from backend.audio.vad import VADEngine
 from backend.websocket.manager import manager
 
 # Setup logging with UTF-8 support
@@ -21,7 +24,6 @@ file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)
 logging.root.addHandler(file_handler)
 
 # Stream handler with explicit utf-8 for console
-import codecs
 sys.stdout = codecs.getwriter("utf-8")(sys.stdout.detach())
 stream_handler = logging.StreamHandler(sys.stdout)
 stream_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
@@ -31,8 +33,12 @@ logger = logging.getLogger("jarvis")
 logger.info("Backend starting up with root logging...")
 
 app = FastAPI(title="Jarvis Realtime Backend", version="0.1.0")
+
+# Initialize engines at startup
 stt_engine = STTEngine()
 tts_engine = TTSEngine()
+wakeword_engine = WakewordEngine()
+vad_engine = VADEngine()
 
 app.add_middleware(
     CORSMiddleware,
@@ -57,6 +63,8 @@ async def realtime_socket(websocket: WebSocket) -> None:
         llm_client=LLMClient(),
         stt_engine=stt_engine,
         tts_engine=tts_engine,
+        wakeword_engine=wakeword_engine,
+        vad_engine=vad_engine,
     )
     logger.info("WebSocket connection established and session created")
     try:

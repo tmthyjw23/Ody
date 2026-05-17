@@ -20,6 +20,11 @@ class STTEngine:
         self._model = None
         self._model_lock = threading.Lock()
         self._load_error: Exception | None = None
+        # Preload model at initialization to reduce runtime latency
+        try:
+            self._load_model()
+        except Exception as e:
+            logger.error(f"STTEngine: Initial model load failed: {e}")
 
     @property
     def enabled(self) -> bool:
@@ -74,11 +79,14 @@ class STTEngine:
         temp_path: Path | None = None
 
         try:
+            # Handle Raw PCM (audio/l16) directly from memory
             if "pcm" in mime_type.lower() or "l16" in mime_type.lower():
-                # Assume 16-bit PCM, 16kHz mono as per master-level standard
+                logger.info(f"STT: Processing raw PCM audio ({len(audio_bytes)} bytes)")
+                # Assume 16-bit PCM, 16kHz mono (standard for this project)
                 audio_input = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
             else:
-                # Fallback to temp file for containerized formats (webm, etc.)
+                # Fallback to temp file for containerized formats (webm, opus, etc.)
+                logger.info(f"STT: Processing containerized audio ({mime_type}, {len(audio_bytes)} bytes)")
                 with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as temp:
                     temp.write(audio_bytes)
                     temp_path = Path(temp.name)
@@ -94,6 +102,9 @@ class STTEngine:
             )
             text_parts = [segment.text.strip() for segment in segments if segment.text.strip()]
             return " ".join(text_parts).strip()
+        except Exception as e:
+            logger.error(f"STT: Transcription failed: {e}")
+            return ""
         finally:
             if temp_path and temp_path.exists():
                 temp_path.unlink(missing_ok=True)
