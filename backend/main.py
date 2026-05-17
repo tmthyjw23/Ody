@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import sys
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,10 +9,22 @@ from backend.config import settings
 from backend.llm.client import LLMClient
 from backend.realtime.session import RealtimeSession
 from backend.stt.engine import STTEngine
+from backend.tts.engine import TTSEngine
 from backend.websocket.manager import manager
+
+# Setup logging
+logging.root.setLevel(logging.INFO)
+file_handler = logging.FileHandler("backend.log", mode='w')
+file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+logging.root.addHandler(file_handler)
+logging.root.addHandler(logging.StreamHandler(sys.stdout))
+
+logger = logging.getLogger("jarvis")
+logger.info("Backend starting up with root logging...")
 
 app = FastAPI(title="Jarvis Realtime Backend", version="0.1.0")
 stt_engine = STTEngine()
+tts_engine = TTSEngine()
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,16 +42,28 @@ async def health() -> dict[str, str]:
 
 @app.websocket("/ws/realtime")
 async def realtime_socket(websocket: WebSocket) -> None:
+    logger.info("New WebSocket connection request")
     await manager.connect(websocket)
-    session = RealtimeSession(websocket=websocket, llm_client=LLMClient(), stt_engine=stt_engine)
+    session = RealtimeSession(
+        websocket=websocket,
+        llm_client=LLMClient(),
+        stt_engine=stt_engine,
+        tts_engine=tts_engine,
+    )
+    logger.info("WebSocket connection established and session created")
     try:
         await session.send("assistant_idle", {"reason": "connected"})
         while True:
             message = await websocket.receive_json()
+            event_name = message.get("event")
+            if event_name != "audio_chunk":
+                logger.debug(f"Received WebSocket message: {event_name}")
             try:
                 await session.handle_message(message)
             except Exception as error:  # noqa: BLE001
+                logger.error(f"Error handling message {event_name}: {error}")
                 await session.send("error", {"message": str(error)})
     except WebSocketDisconnect:
+        logger.info("WebSocket disconnected")
         await session.interrupt_generation()
         manager.disconnect(websocket)

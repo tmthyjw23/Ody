@@ -118,3 +118,32 @@ Then auto-forward final transcript into the existing LLM conversation pipeline.
 - true low-latency streaming decoder with frame-level buffering
 - VAD-driven segment boundaries
 - wakeword-gated STT lifecycle
+
+
+## 2026-05-17 - Phase 1C TTS Integration Decision
+
+### Decision
+
+Integrate `kokoro` TTS engine and stream full audio responses as base64 WAV blobs over WebSockets for immediate frontend playback.
+
+### Why
+
+- `kokoro` provides high-quality, lightweight local synthesis (82M parameters).
+- WAV format ensures broad browser compatibility without complex decoding.
+- Simple base64 transport avoids binary WebSocket framing complexity in MVP.
+- Immediate playback closes the "voice-to-voice" interaction loop.
+
+### Tradeoffs
+
+- Pros:
+  - Natural sounding voice (Kokoro).
+  - Low latency for shorter responses.
+  - Robust interruption handling (frontend-driven pause).
+- Cons:
+  - Requires `espeak-ng` system dependency.
+  - Full-audio generation (non-streaming) can have slight delay for very long paragraphs.
+
+### Scope Safety
+
+- No phoneme-level streaming yet.
+- No GPU acceleration required (CPU-friendly).

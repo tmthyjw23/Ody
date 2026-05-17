@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,7 +14,10 @@ from backend.audio.buffer import AudioBuffer
 from backend.config import settings
 from backend.llm.client import LLMClient
 from backend.stt.engine import STTEngine
+from backend.tts.engine import TTSEngine
 from backend.websocket.events import event
+
+logger = logging.getLogger("jarvis")
 
 
 @dataclass
@@ -21,6 +25,7 @@ class RealtimeSession:
     websocket: WebSocket
     llm_client: LLMClient
     stt_engine: STTEngine
+    tts_engine: TTSEngine
     current_task: asyncio.Task[None] | None = None
     partial_stt_task: asyncio.Task[None] | None = None
     interrupted: asyncio.Event = field(default_factory=asyncio.Event)
@@ -99,6 +104,7 @@ class RealtimeSession:
 
     async def _run_conversation_turn(self, user_text: str) -> None:
         try:
+            logger.info(f"Starting conversation turn for: '{user_text}'")
             self.interrupted.clear()
             await self.send("partial_transcript", {"text": user_text})
             await self.send("transcript_final", {"text": user_text})
@@ -107,6 +113,7 @@ class RealtimeSession:
             assistant_text_chunks: list[str] = []
             async for chunk in self.llm_client.stream_response(user_text):
                 if self.interrupted.is_set():
+                    logger.info("Conversation turn interrupted during LLM stream.")
                     return
                 assistant_text_chunks.append(chunk)
                 await self.send("llm_response_chunk", {"text": chunk})
@@ -115,16 +122,39 @@ class RealtimeSession:
             if not assistant_text:
                 assistant_text = "Maaf, saya belum bisa menghasilkan respons sekarang."
 
+            logger.info(f"LLM response complete: '{assistant_text}'")
             await self.send("tts_started", {"text": assistant_text})
-            # Simulate short local TTS playback window in baseline mode.
-            await asyncio.sleep(min(1.5, max(0.2, len(assistant_text) / 70)))
+
+            if settings.tts_enabled:
+                try:
+                    logger.info(f"Requesting TTS audio for {len(assistant_text)} chars...")
+                    audio_bytes = await self.tts_engine.generate_audio(assistant_text)
+                    if audio_bytes and not self.interrupted.is_set():
+                        logger.info(f"Sending tts_audio ({len(audio_bytes)} bytes)")
+                        audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
+                        await self.send("tts_audio", {"audio": audio_b64, "mime_type": "audio/wav"})
+                    elif not audio_bytes:
+                        logger.warning("TTS generation returned 0 bytes! Check engines.")
+                    elif self.interrupted.is_set():
+                        logger.info("TTS generation finished but session was interrupted.")
+                except Exception as tts_error:
+                    logger.error(f"TTS generation error: {tts_error}")
+                    await self.send("error", {"message": f"TTS generation failed: {tts_error}"})
+
+            # Wait a bit if we are simulating or just to give frontend time
+            if not settings.tts_enabled:
+                await asyncio.sleep(min(1.5, max(0.2, len(assistant_text) / 70)))
+
             if self.interrupted.is_set():
+                logger.info("Conversation turn interrupted at the end.")
                 return
             await self.send("tts_finished", {})
             await self.send("assistant_idle", {})
+            logger.info("Conversation turn finished successfully.")
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
+            logger.error(f"Conversation turn error: {error}")
             await self.send("error", {"message": str(error)})
             await self.send("assistant_idle", {"reason": "error"})
 
@@ -142,11 +172,9 @@ class RealtimeSession:
             return
 
         if not self.audio_stream_active:
-            # Keep behavior forgiving for beginners: auto-start if client forgot start event.
-            self.audio_buffer.start_stream()
-            self.audio_stream_active = True
-            self.audio_chunk_seq = 0
-            await self.send("audio_stream_started", {"mime_type": mime_type, "chunk_ms": 300})
+            # Drop chunks if they arrive while mic is supposedly off.
+            # This prevents "late" MediaRecorder chunks from triggering a second conversation turn.
+            return
 
         try:
             raw = base64.b64decode(chunk_b64, validate=True)
@@ -229,3 +257,4 @@ class RealtimeSession:
         if self.websocket.application_state != WebSocketState.CONNECTED:
             return
         await self.websocket.send_json(event(event_name, payload))
+(event_name, payload))

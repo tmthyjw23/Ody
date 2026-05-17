@@ -1,5 +1,5 @@
-# PHASE 1A IMPLEMENTATION PROMPT
-# Realtime Audio Transport Foundation
+# PHASE 1C IMPLEMENTATION PROMPT
+# Voice Output + Full Voice Loop Closure (TTS Integration)
 
 You are continuing development of a JARVIS-like realtime voice AI companion.
 
@@ -8,233 +8,130 @@ Before implementing anything:
 - read `session.md`
 - read `requirements/README.md`
 - read `decisions.md`
-- read `guide.md`
+- understand current Phase 1B state
 
-Respect:
-- current architecture
-- current project phase
-- existing websocket event flow
-- existing realtime orchestration design
-
-Do NOT rewrite existing architecture unnecessarily.
+Do NOT refactor existing architecture unless absolutely necessary.
 
 ---
 
 # CURRENT PROJECT STATE
 
-The project already has:
+The system currently has:
 
-## Backend
-- FastAPI backend
-- websocket realtime endpoint
-- realtime session orchestrator
-- interruption handling
-- streaming LLM provider layer
-- websocket event envelope system
+## Working Features
+- Microphone audio transport (browser → backend)
+- Realtime STT using faster-whisper
+- Partial + final transcription streaming
+- LLM streaming response (Groq/OpenRouter/mock)
+- WebSocket realtime orchestration
+- Interrupt handling system
+- Frontend realtime UI (orb + transcript + assistant stream)
 
-## Frontend
-- Next.js frontend
-- websocket client
-- realtime orb UI
-- assistant status rendering
-- transcript rendering
-- streamed response rendering
+## Current System Behavior
 
-## Existing Realtime Events
-- `wakeword_detected`
-- `listening_started`
-- `partial_transcript`
-- `transcript_final`
-- `llm_response_chunk`
-- `tts_started`
-- `tts_finished`
-- `assistant_idle`
-- `error`
+System currently behaves like:
 
-## Existing Product Goal
-Current goal is:
-> make the assistant feel alive through realtime interaction.
+> User speaks → system transcribes → AI responds in TEXT only
 
-The project is currently:
-> a simulated realtime conversational assistant
-
-Voice systems are still scaffolded.
+There is NO voice output yet.
 
 ---
 
-# CURRENT PHASE
+# CURRENT GAP
 
-Current phase:
-> Phase 1A — Realtime Audio Transport Foundation
+Missing critical component:
 
-The objective of this phase is ONLY:
+> Text-to-Speech (TTS) + audio playback loop
 
-1. capture microphone audio from browser
-2. chunk microphone audio continuously
-3. stream audio chunks to backend through websocket
-4. validate stable realtime audio transport
-5. establish backend audio buffering foundation
-
-This phase is NOT about:
-- wakeword yet
-- real STT yet
-- VAD yet
-- TTS yet
-- RAG
-- memory
-- agents
-- automation
-
-Do not skip ahead.
+Without TTS, system is NOT a full voice assistant.
 
 ---
 
-# IMPLEMENTATION OBJECTIVE
+# PHASE OBJECTIVE
 
-Implement a stable realtime microphone transport pipeline.
+Phase 1C goal:
 
-Target flow:
+> Convert AI text responses into natural spoken audio and complete voice-to-voice loop.
 
-Browser Microphone
-↓
-MediaRecorder
-↓
-Small audio chunks
-↓
-WebSocket transport
-↓
-Backend receives chunks
-↓
-Backend audio buffer
+---
 
-The goal is:
-> stable realtime audio transport
+# TARGET FINAL FLOW (END OF PHASE)
 
-NOT:
-> intelligent audio processing yet
+Full system loop must become:
+
+1. User speaks into microphone
+2. Audio streamed to backend
+3. STT generates partial + final transcript
+4. Transcript sent to LLM
+5. LLM streams response
+6. TTS converts response into speech
+7. Audio is played in frontend in realtime
+8. System returns to idle state
+
+Result:
+
+> true voice-to-voice conversational assistant (no typing required)
+
+---
+
+# TTS REQUIREMENTS
+
+Implement Text-to-Speech system.
+
+## Backend Responsibilities
+
+Add TTS engine (Kokoro or equivalent):
+
+- Convert LLM response text → audio
+- Support streaming or chunked generation (preferred later)
+- Initially allow simple full-audio generation (MVP)
+
+Do NOT over-engineer streaming TTS in first iteration.
+
+---
+
+## Recommended TTS Approach (MVP FIRST)
+
+Start with:
+
+- generate full audio from final LLM response
+- send audio blob/file to frontend
+- frontend plays audio
+
+Avoid:
+- real-time phoneme streaming
+- complex audio synthesis pipelines
+- GPU optimization layers
+
+Keep it simple and stable first.
 
 ---
 
 # FRONTEND REQUIREMENTS
 
-Implement browser microphone capture.
+Frontend must:
 
-Use:
-- `navigator.mediaDevices.getUserMedia`
-- `MediaRecorder`
+1. Receive TTS audio from backend
+2. Play audio automatically when received
+3. Sync UI state:
+   - `tts_started`
+   - `tts_finished`
 
-Do NOT use:
-- WebRTC complexity
-- AudioWorklets yet
-- raw PCM processing yet
-- unnecessary audio frameworks
+4. Ensure audio playback does not block UI
 
-Keep implementation simple and debuggable.
-
----
-
-# AUDIO FORMAT
-
-Use:
-- `audio/webm`
-
-Do NOT implement:
-- raw PCM streaming
-- WAV conversion
-- transcoding pipelines
-- compression optimization
-
-Keep MVP implementation simple.
+Optional:
+- simple audio buffering indicator
+- mute toggle
 
 ---
 
-# AUDIO CHUNKING
+# WEBSOCKET EXTENSIONS
 
-Implement continuous chunk streaming.
+Add new events:
 
-Recommended chunk interval:
-- 250ms to 500ms
+## Backend → Frontend
 
-Do not create:
-- extremely small chunks
-- large buffered uploads
-
-Goal:
-> near-realtime transport feel
-
----
-
-# WEBSOCKET AUDIO EVENT DESIGN
-
-Add a new websocket event:
-
-## Frontend → Backend
-
-Event:
 ```json
 {
-  "type": "audio_chunk",
-  "payload": {
-    "chunk": "<binary or base64 audio chunk>"
-  }
+  "type": "tts_started"
 }
-
----
-
-# Documentation Requirements
-
-After implementation:
-- update `session.md`
-- update `guide.md`
-- update `requirements/README.md` if setup changes
-- update `decisions.md` if architecture decisions changed
-
----
-
-# guide.md Requirements
-
-The implementation must include beginner-friendly operational guidance.
-
-After implementing new functionality:
-- explain how to run it
-- explain how to test it
-- explain expected behavior
-- explain known limitations
-- explain troubleshooting steps
-
-Assume the reader:
-> is a beginner learning realtime AI engineering.
-
-Documentation must:
-- use simple language
-- avoid unnecessary jargon
-- explain expected outputs clearly
-- explain success conditions clearly
-
----
-
-# Beginner Experience Priority
-
-Prioritize:
-- easy setup
-- easy testing
-- understandable debugging
-- visible progress
-
-The project should feel:
-> approachable to beginners
-
-not:
-> intimidating engineering infrastructure
-
----
-
-# Important Documentation Principle
-
-A feature is NOT considered complete unless:
-1. implementation works
-2. testing flow is explained
-3. beginner setup is documented
-4. troubleshooting guidance exists
-
-Documentation is part of implementation.

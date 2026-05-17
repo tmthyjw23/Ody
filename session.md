@@ -395,7 +395,7 @@ Validation:
 
 ---
 
-# 2026-05-17 (STT Dependency Fix)
+# 2026-05-17 (STT Dependency Fix - RESOLVED)
 
 Issue:
 - User reported `Error: STT final error: STT dependency missing: install with 'pip install faster-whisper==1.1.1'` when using mic.
@@ -407,17 +407,99 @@ Diagnostics:
 - Created `test_stt_import.py` to confirm: worker thread import failed with `No module named 'requests'`.
 - Verified `sys.executable` consistency between main and worker threads (both using venv python).
 
-Fixes:
+Fixes Applied:
 1. Added `requests==2.32.3` to `backend/requirements.txt`.
 2. Installed requests into backend venv via `pip install requests==2.32.3`.
-3. Enhanced STT error messages to include `sys.executable` path for future debugging.
-4. Verified import test now passes after install.
+3. Enhanced STT error messages in `backend/stt/engine.py` to include `sys.executable` path for future debugging.
+4. Verified import test now passes after install: "✓ faster_whisper import SUCCESS in worker thread"
 
 Updated files:
 - `backend/requirements.txt`: added requests dependency
 - `backend/stt/engine.py`: improved error messages with sys.executable path
 
 Validation:
-- Test script confirmed faster-whisper import now succeeds in worker thread.
+- Direct test script confirmed faster-whisper + requests import now succeeds in worker thread.
 - Backend restarted successfully.
-- Ready for mic testing.
+- Frontend mic transport validation confirmed (chunks sent/received visible in UI).
+
+Status:
+- ✓ STT dependency resolved
+- ✓ Backend ready for realtime transcription
+- ✓ Mic flow operational
+
+## Phase 1C - Voice Output + Full Voice Loop Closure
+
+Implemented:
+- Added `kokoro` TTS engine in backend.
+- Integrated `espeak-ng` for phonemization (with manual path support for Windows).
+- Added `tts_audio` websocket event for sending base64 WAV data.
+- Implemented automatic audio playback in frontend.
+- Added interruption support: ongoing audio stops when user speaks or clicks interrupt.
+- Updated `backend/config.py` with TTS voice and speed settings.
+
+Validation:
+- Backend code compilation successful.
+- Frontend linting passed.
+- End-to-end loop: Mic -> STT -> LLM -> TTS -> Playback now integrated.
+
+Next: Implement wakeword runtime loop for hands-free activation.
+
+# Human System State (Beginner Mapping)
+
+This section translates the current engineering state into beginner-friendly understanding.
+
+---
+
+## What works right now (in simple terms)
+
+- You can talk to the system using microphone
+- The system can hear your voice and send it to backend
+- The backend can convert your speech into text (STT works)
+- The AI can respond using cloud LLM
+- The response is shown in realtime UI
+
+---
+
+## What still does NOT work yet
+
+- The system does NOT fully act like a real voice assistant yet
+- Wakeword ("Hey Ody") is not active yet
+- AI does NOT automatically start listening without clicking mic
+- TTS (AI voice speaking back) is not fully implemented yet
+- Full continuous conversation loop is not complete
+
+---
+
+## What the system feels like right now
+
+Right now the system behaves like:
+
+> "You press a mic button → speak → system listens → AI responds in text"
+
+NOT like:
+
+> "You talk naturally and AI always listens and responds like a real assistant"
+
+---
+
+## Why this matters
+
+This gap is intentional.
+
+We are building in steps:
+
+1. Make audio travel reliably
+2. Make speech readable by AI (STT)
+3. Make AI respond correctly (LLM)
+4. Make AI speak back (TTS)
+5. Then add wakeword (hands-free experience)
+
+---
+
+## Current goal of system
+
+The system is currently focused on:
+
+> making voice input stable and reliable before making it feel fully alive
+
+---

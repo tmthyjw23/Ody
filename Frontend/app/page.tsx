@@ -12,7 +12,7 @@ type ServerEvent = {
 };
 
 const WS_URL =
-  process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:8000/ws/realtime";
+  process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:8001/ws/realtime";
 
 const STATUS_LABEL: Record<AssistantState, string> = {
   idle: "Idle",
@@ -24,6 +24,7 @@ const STATUS_LABEL: Record<AssistantState, string> = {
 export default function HomePage() {
   const socketRef = useRef<WebSocket | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioSeqRef = useRef(0);
   const [connected, setConnected] = useState(false);
@@ -179,18 +180,61 @@ export default function HomePage() {
     setAssistantState((prev) => (prev === "listening" ? "idle" : prev));
   };
 
+  const playAudio = (base64Data: string, mimeType: string) => {
+    console.log(`[DEBUG] playAudio called with ${base64Data.length} bytes of base64 data`);
+    try {
+      interruptAudio();
+      const binaryString = window.atob(base64Data);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioPlayerRef.current = audio;
+      audio.onended = () => {
+        console.log("[DEBUG] Audio playback finished naturally");
+        URL.revokeObjectURL(url);
+        audioPlayerRef.current = null;
+      };
+      console.log("[DEBUG] Attempting to play audio...");
+      audio.play().then(() => {
+        console.log("[DEBUG] Audio playing successfully");
+      }).catch((err) => {
+        console.error("[DEBUG] Audio playback failed:", err);
+        setLastError("Playback failed. Interaction required?");
+      });
+    } catch (err) {
+      console.error("[DEBUG] Failed to process TTS audio:", err);
+    }
+  };
+
+  const interruptAudio = () => {
+    if (audioPlayerRef.current) {
+      console.log("[DEBUG] Interrupting ongoing audio playback");
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current = null;
+    }
+  };
+
   const handleServerEvent = (message: ServerEvent) => {
     const payloadText = String(message.payload?.text ?? message.payload?.message ?? "");
+    if (message.event !== "audio_chunk_received") {
+      console.log(`[DEBUG] Server event: ${message.event}`, message.payload);
+    }
     switch (message.event) {
       case "wakeword_detected":
       case "listening_started":
         setAssistantState("listening");
+        interruptAudio();
         break;
       case "partial_transcript":
       case "transcript_final":
         setTranscript(payloadText);
         setAssistantText("");
         setAssistantState("thinking");
+        interruptAudio();
         break;
       case "thinking_started":
         setAssistantState("thinking");
@@ -202,6 +246,11 @@ export default function HomePage() {
       case "tts_started":
         setAssistantState("speaking");
         break;
+      case "tts_audio":
+        if (typeof message.payload?.audio === "string") {
+          playAudio(message.payload.audio, String(message.payload.mime_type || "audio/wav"));
+        }
+        break;
       case "tts_finished":
       case "assistant_idle":
         setAssistantState("idle");
@@ -209,6 +258,7 @@ export default function HomePage() {
       case "error":
         setLastError(payloadText || "Unknown error");
         setAssistantState("idle");
+        interruptAudio();
         break;
       case "audio_stream_started":
         setMicInfo("Audio stream started");
@@ -286,14 +336,20 @@ export default function HomePage() {
           <div className="flex gap-3">
             <button
               className="rounded-lg border border-accent/50 px-4 py-2 text-sm text-accent transition hover:bg-accent/10"
-              onClick={() => sendEvent("simulate_wakeword")}
+              onClick={() => {
+                sendEvent("simulate_wakeword");
+                interruptAudio();
+              }}
               type="button"
             >
               Activate (Wakeword)
             </button>
             <button
               className="rounded-lg border border-white/15 px-4 py-2 text-sm text-muted transition hover:bg-white/5"
-              onClick={() => sendEvent("interrupt")}
+              onClick={() => {
+                sendEvent("interrupt");
+                interruptAudio();
+              }}
               type="button"
             >
               Interrupt

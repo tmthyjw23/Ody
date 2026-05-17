@@ -16,7 +16,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 @dataclass(slots=True)
 class Settings:
     host: str = os.getenv("JARVIS_BACKEND_HOST", "0.0.0.0")
-    port: int = int(os.getenv("JARVIS_BACKEND_PORT", "8000"))
+    port: int = int(os.getenv("JARVIS_BACKEND_PORT", "8001"))
     cors_origin: str = os.getenv("JARVIS_CORS_ORIGIN", "*")
 
     llm_provider: str = os.getenv("JARVIS_LLM_PROVIDER", "groq")
@@ -49,6 +49,12 @@ class Settings:
     stt_compute_type: str = os.getenv("JARVIS_STT_COMPUTE_TYPE", "int8")
     stt_partial_every_chunks: int = int(os.getenv("JARVIS_STT_PARTIAL_EVERY_CHUNKS", "6"))
     stt_min_chunks_for_partial: int = int(os.getenv("JARVIS_STT_MIN_CHUNKS_FOR_PARTIAL", "4"))
+
+    tts_enabled: bool = os.getenv("JARVIS_TTS_ENABLED", "true").lower() == "true"
+    tts_voice: str = os.getenv("JARVIS_TTS_VOICE", "af_heart")
+    tts_speed: float = float(os.getenv("JARVIS_TTS_SPEED", "1.0"))
+    # Manual path for espeak-ng if not in PATH
+    espeak_lib_path: str = os.getenv("JARVIS_ESPEAK_LIB_PATH", r"C:\Program Files\eSpeak NG\libespeak-ng.dll")
 
 
 settings = Settings()

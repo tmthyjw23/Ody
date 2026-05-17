@@ -1,139 +1,97 @@
-# GUIDE PHASE 1B (UNTUK PEMULA TOTAL)
+# GUIDE PHASE 1C (UNTUK PEMULA TOTAL)
 
-Panduan ini untuk fase saat ini: **Realtime STT Foundation**.
+Panduan ini untuk fase saat ini: **Voice Output + Full Voice Loop Closure**.
 
 ## 1) Apa yang sudah bisa sekarang?
 
-1. Mikrofon browser direkam realtime.
-2. Audio dikirim ke backend dalam chunk kecil.
-3. Backend melakukan STT (speech-to-text) dengan `faster-whisper`.
-4. Kamu akan melihat:
-   - `partial transcript` saat kamu masih bicara
-   - `final transcript` saat klik `Stop Mic`
-5. Setelah final transcript didapat, sistem otomatis kirim ke LLM dan AI membalas.
+1. **Voice-to-Voice Loop**: Kamu bicara -> Ody dengar (STT) -> Ody mikir (LLM) -> **Ody bicara balik (TTS)**.
+2. **High Quality Voice**: Menggunakan engine `Kokoro` yang suaranya lebih natural dan ringan.
+3. **Interruption**: Kamu bisa memotong pembicaraan Ody dengan klik `Interrupt` atau langsung bicara lagi (klik mic).
+4. **Auto-Playback**: Suara Ody otomatis terputar di browser tanpa perlu klik tombol play.
 
-## 2) Apa yang belum ada?
+## 2) Persiapan SEBELUM Debugging (WAJIB)
 
-1. Wakeword runtime asli belum aktif.
-2. TTS voice playback dari jawaban AI belum aktif.
+Jika ada error atau suara tidak muncul, lakukan langkah-langkah persiapan ini dulu:
 
-## 3) Requirement laptop yang perlu kamu siapkan
+### A. Verifikasi Dependency Utama
+Buka Terminal dan jalankan perintah ini satu per satu untuk memastikan pondasinya kuat:
 
-Minimal:
+1. **Cek espeak-ng (Penting untuk Kokoro):**
+   ```powershell
+   & 'C:\Program Files\eSpeak NG\espeak-ng.exe' --version
+   ```
+   *Jika error: Pastikan sudah install espeak-ng dari GitHub Releases.*
 
-1. Windows 10/11
-2. Python 3.11+
-3. Node.js 20+
-4. RAM 8 GB (disarankan 16 GB)
-5. Browser Chrome/Edge
-6. Mikrofon yang berfungsi
-7. Internet aktif (untuk download model STT pertama kali)
+2. **Cek Library Python:**
+   ```powershell
+   cd d:\Ody\backend
+   .venv\Scripts\python.exe -c "import kokoro; import soundfile; import faster_whisper; print('✓ Semua library terpasang')"
+   ```
 
-## 4) Install dependency backend + frontend
-
-Terminal A:
-
-```powershell
-cd d:\Ody\backend
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-Terminal B:
-
-```powershell
-cd d:\Ody\Frontend
-npm install
-```
-
-## 5) Konfigurasi `.env` yang wajib
-
-File: `d:\Ody\.env`
-
-Isi minimal untuk STT + LLM Groq:
-
+### B. Cek File `.env`
+Pastikan pengaturan TTS sudah masuk di `d:\Ody\.env`:
 ```env
-JARVIS_LLM_PROVIDER=groq
-GROQ_API_KEY=isi_api_key_kamu
-JARVIS_GROQ_MODEL=llama-3.1-8b-instant
-
-JARVIS_STT_ENABLED=true
-JARVIS_STT_MODEL_SIZE=tiny
-JARVIS_STT_LANGUAGE=id
-JARVIS_STT_DEVICE=cpu
-JARVIS_STT_COMPUTE_TYPE=int8
-JARVIS_STT_PARTIAL_EVERY_CHUNKS=6
-JARVIS_STT_MIN_CHUNKS_FOR_PARTIAL=4
+JARVIS_TTS_ENABLED=true
+JARVIS_TTS_VOICE=af_heart
+JARVIS_TTS_SPEED=1.0
+# Path ini harus benar jika espeak-ng tidak ada di PATH Windows
+JARVIS_ESPEAK_LIB_PATH=C:\Program Files\eSpeak NG\libespeak-ng.dll
 ```
 
-Catatan:
+### C. Siapkan Jendela Monitoring
+Jangan hanya melihat browser. Buka dua terminal berdampingan:
+1. **Terminal Backend**: Perhatikan teks yang muncul. Cari tulisan `ERROR` atau `Exception`.
+2. **Console Browser**: Di Chrome/Edge, tekan `F12` -> tab `Console`. Cek jika ada tulisan merah seperti `Audio playback failed`.
 
-1. `tiny` paling ringan untuk laptop pemula.
-2. `id` cocok untuk Bahasa Indonesia.
+---
 
-## 6) Jalankan aplikasi
+## 3) Cara Menjalankan Aplikasi
 
-Backend (Terminal A):
-
+**Terminal A (Backend):**
 ```powershell
 cd d:\Ody
+.venv\Scripts\activate
 uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Frontend (Terminal B):
-
+**Terminal B (Frontend):**
 ```powershell
 cd d:\Ody\Frontend
 npm run dev
 ```
 
-Buka browser: `http://localhost:3000`
+---
 
-## 7) Cara tes phase 1B
+## 4) Langkah Testing Phase 1C
 
-1. Pastikan UI status: `WebSocket Connected`
-2. Klik `Start Mic`
-3. Saat browser minta izin mic, klik `Allow`
-4. Bicara 5-10 detik
-5. Klik `Stop Mic`
-6. Cek hasil:
-   - Area transcript terisi teks hasil suara kamu
-   - AI membalas di area `Assistant`
+1. Buka `http://localhost:3000`.
+2. Pastikan status `WebSocket Connected`.
+3. Klik `Start Mic`, katakan "Halo Ody, siapa namamu?", lalu klik `Stop Mic`.
+4. **Tunggu sejenak**:
+   - Area `Transcript` akan muncul suara kamu.
+   - Area `Assistant` akan muncul teks jawaban.
+   - **Speaker kamu akan mengeluarkan suara Ody.**
 
-## 8) Verifikasi cepat konfigurasi backend
+---
 
-```powershell
-cd d:\Ody
-python -c "from backend.config import settings; print('provider=', settings.llm_provider); print('groq_key_len=', len(settings.groq_api_key)); print('stt_enabled=', settings.stt_enabled); print('stt_model=', settings.stt_model_size)"
-```
+## 5) Troubleshooting (Panduan Debugging Cepat)
 
-Target:
+### Masalah: "Ody Menjawab tapi Tidak Ada Suara"
+1. **Interaksi User**: Browser (Chrome/Edge) melarang suara otomatis jika kamu belum klik apa pun di halaman. Klik area mana saja di UI dulu.
+2. **Cek Log Backend**: Apakah ada error `TTS generation failed`? Jika ya, biasanya karena `espeak-ng` tidak terbaca.
+3. **Cek Volume**: Pastikan tab browser tidak di-mute.
 
-1. `groq_key_len` harus lebih dari `0`
-2. `stt_enabled=True`
+### Masalah: "Error: TTS generation failed: ... PHONEMIZER_ESPEAK_LIBRARY"
+1. Cek file `d:\Ody\backend\config.py` atau `.env`.
+2. Pastikan `JARVIS_ESPEAK_LIB_PATH` mengarah ke file `.dll` yang benar (biasanya di `C:\Program Files\eSpeak NG\libespeak-ng.dll`).
 
-## 9) Troubleshooting paling umum
+### Masalah: "Ody Bicara Terlalu Cepat/Lambat"
+Ubah `JARVIS_TTS_SPEED` di `.env` (misal: `0.8` untuk lebih lambat, `1.2` untuk lebih cepat), lalu restart backend.
 
-1. Error `STT dependency missing`:
-   - jalankan lagi: `pip install faster-whisper==1.1.1`
-2. STT lambat sekali:
-   - tetap gunakan `JARVIS_STT_MODEL_SIZE=tiny`
-   - tutup aplikasi berat lain
-3. Mic tidak jalan:
-   - cek permission mic di browser
-   - pakai Chrome/Edge terbaru
-4. AI tidak membalas:
-   - cek `GROQ_API_KEY` valid
-   - restart backend setelah ubah `.env`
-5. Transcript kosong:
-   - bicara lebih dekat ke mic
-   - kurangi noise ruangan
+---
 
-## 10) Checklist sukses phase 1B
-
-1. `http://localhost:8000/health` menampilkan `{"status":"ok"}`
-2. UI `WebSocket Connected`
-3. `Start Mic` dan `Stop Mic` berfungsi
-4. Transcript muncul dari suara
-5. AI membalas otomatis setelah mic stop
+## 6) Checklist Sukses Phase 1C
+- [ ] `espeak-ng --version` jalan di terminal.
+- [ ] Backend tidak logout error saat LLM selesai menjawab.
+- [ ] Browser memutar suara secara otomatis.
+- [ ] Klik `Interrupt` saat Ody bicara berhasil menghentikan suara.
