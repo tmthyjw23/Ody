@@ -891,6 +891,20 @@ Always clarify:
 > what currently works
 > what is still placeholder/scaffolded
 
+# Session Integrity Rule
+
+session.md must always maintain:
+
+1. Single source of truth
+2. No duplicated sections
+3. No conflicting system state
+4. No partial cut-off text
+5. No contradictory feature status
+
+If contradiction appears:
+→ newest validated implementation overrides previous state
+→ older conflicting statements must be removed
+
 # Final Principle
 
 Every implementation decision should support:
