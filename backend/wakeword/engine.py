@@ -56,9 +56,13 @@ class WakewordEngine:
         while len(self._buffer) >= self.chunk_size:
             chunk = self._buffer[:self.chunk_size]
             
-            # Use raw audio - openWakeWord handles its own feature extraction
-            # and is sensitive to the raw signal's amplitude range.
-            prediction = model.predict(chunk)
+            # CRITICAL FIX: openWakeWord models are trained on int16 range audio.
+            # Even when receiving float32 arrays, they expect values in the range [-32768, 32767].
+            # Our current chunk is normalized to [-1.0, 1.0], so it sounds like silence to the AI.
+            processed_chunk = chunk * 32768.0
+            
+            # Use raw audio features from the scaled chunk
+            prediction = model.predict(processed_chunk)
             
             # Debug log to see scores
             max_score = 0.0
@@ -68,12 +72,14 @@ class WakewordEngine:
                     max_score = score
                     best_mdl = mdl
             
+            # Diagnostics
+            chunk_max = np.max(np.abs(chunk))
+            chunk_mean = np.mean(chunk)
+
             # Log scores to monitor detection health
             if max_score > 0.05:
-                chunk_mean = np.mean(chunk)
                 logger.info(f"Wakeword Score: {best_mdl}={max_score:.4f} (peak={chunk_max:.4f}, mean={chunk_mean:.6f})")
             elif chunk_max > 0.1:
-                chunk_mean = np.mean(chunk)
                 logger.info(f"LOUD Audio but low score: peak={chunk_max:.4f}, mean={chunk_mean:.6f}, best_score={max_score:.4f}")
 
             # Check if any model exceeds threshold

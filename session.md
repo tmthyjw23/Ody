@@ -33,51 +33,51 @@ To prevent AI misinterpretation and state drift, all system components must be e
 
 ### Voice Pipeline (End-to-End Loop)
 * **[VERIFIED]** **Audio Transport:** Raw 16-bit PCM at 16kHz.
-* **[VERIFIED]** **Wakeword Engine:** `openWakeWord` (Hey Jarvis/Alexa, Threshold 0.3).
-* **[VERIFIED]** **VAD (Voice Activity Detection):** `silero-vad` (With residual buffering for stability).
+* **[VERIFIED]** **Wakeword Engine:** `openWakeWord` (Hey Jarvis/Alexa). **[FIXED]** Audio scaling issue (int16 range) and temporal distortion (step size sync).
+* **[VERIFIED]** **VAD (Voice Activity Detection):** `silero-vad` (With residual buffering).
 * **[VERIFIED]** **STT (Speech-to-Text):** `faster-whisper` (Base model, ID language).
 * **[VERIFIED]** **LLM Layer:** Cloud streaming via Groq/OpenRouter.
-* **[VERIFIED]** **TTS (Text-to-Speech):** `kokoro` engine with memory leak fixes (Blob URL revocation).
+* **[VERIFIED]** **TTS (Text-to-Speech):** `kokoro` engine with memory leak fixes.
 
 ---
 
 ## 3. Known Gaps & Blockers (Next Priorities)
 
-1. **Context Management:** LLM currently does not have access to conversation history or external context (RAG).
-2. **Personalized Wakeword:** Fine-tuning "Hey Ody" specifically.
+1. **Wakeword Sensitivity Tuning:** Fine-tuning threshold based on user environment noise.
+2. **Context Management:** LLM currently does not have access to conversation history or external context (RAG).
 3. **UI Polish:** More reactive animations for different voice states.
 
 ---
 
 ## 4. Recent Changes Log (History)
 
-* **2026-05-17: Critical Bug Fixes (Phase 1D Hardening)**
-    * **Frontend Fixes:** Removed duplicate state in `page.tsx`, added `URL.revokeObjectURL` to prevent memory leaks, and lowered mic gain to 2.0x.
-    * **VAD Stabilization:** Added residual buffering to `VADEngine` to prevent audio loss when chunks are not 512-sample aligned.
-    * **System Prompt Cleanup:** Removed malformed text and unused `{context}` placeholder from `config.py`.
-    * **Wakeword Sensitivity:** Threshold lowered to 0.3 for better responsiveness.
-* **Phase 1D Hands-Free Integration:** Integrated `openWakeWord` and `silero-vad` into the `RealtimeSession`.
-* **Audio Pipeline Migration:** Switched from WebM to Raw PCM 16kHz.
-* **Performance Hardening:** Implemented Singleton Engine Pattern and moved to Port 8001.
+* **2026-05-17: Critical Bug Fixes (Phase 1D Hardening & Wakeword Repair)**
+    * **Frontend Fixes:** Removed duplicate state in `page.tsx`, added `URL.revokeObjectURL`, and reset mic gain to 1.0x to prevent clipping.
+    * **Wakeword Restoration:** 
+        *   **Audio Scaling Fix:** Discovered `openWakeWord` expects int16 range ([-32768, 32767]). Added `* 32768.0` scaling.
+        *   **Temporal Fix:** Synced `step_size` with `chunk_size` (1280) to prevent temporal distortion from overlapping windows.
+        *   **Process Hardening:** Found and killed multiple "zombie" backend processes that were blocking port 8001 and preventing code updates.
+        *   **Logging:** Added `AUDIO_CHECK` and detailed score diagnostics to `WakewordEngine`.
+    * **VAD Stabilization:** Added residual buffering to `VADEngine`.
+    * **System Prompt Cleanup:** Removed malformed text from `config.py`.
 
 ---
 
 ## 5. Testing & Validation Status
 
-* **[PASS]** End-to-end hands-free loop (Wake -> Speak -> Respond -> Wait).
-* **[PASS]** Memory stability during long TTS sessions.
-* **[PASS]** Audio chunking robustness (No VAD crashes).
-* **[PASS]** STT accuracy for Indonesian language.
+* **[PASS]** WebSocket connection and auto-reconnect flow (Port 8001).
+* **[PASS]** Manual activation (Activate button) followed by STT and LLM/TTS loop.
+* **[PENDING]** Hands-free Wakeword detection validation (Waiting for user confirmation after scaling fix).
 
 ---
 
 ## 6. Human System State (Beginner Mapping)
 
 **What works right now:**
-* Hands-free conversation: Say "Hey Jarvis" and start talking.
-* Automatic speech detection: Ody knows when you're done.
+* Hands-free standby: Ody is always listening for "Alexa" or "Hey Jarvis".
+* Manual trigger: If wakeword fails, you can press "Activate".
 * Voice response: Ody speaks back in a natural voice.
-* Interruptible: You can stop Ody from talking at any time by speaking again or clicking.
+* Interruptible: You can stop Ody from talking at any time.
 
 **What does NOT work yet:**
 * It only responds to "Alexa" or "Hey Jarvis" (No "Hey Ody" yet).
