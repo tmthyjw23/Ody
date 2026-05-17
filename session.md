@@ -1,0 +1,394 @@
+# Session Log
+
+---
+
+# 2026-05-17
+
+## Current Phase
+
+Phase 1 — Realtime Conversational Foundation
+
+Primary objective:
+> establish a working realtime conversational loop before RAG integration.
+
+Current focus:
+- realtime websocket communication
+- conversational orchestration
+- streaming interaction flow
+- frontend realtime state sync
+
+---
+
+# Current Product State
+
+Current system status:
+- frontend and backend communication operational
+- websocket event flow operational
+- mock conversational loop operational
+- cloud LLM streaming operational
+- realtime UI state transitions operational
+
+The project currently behaves like:
+> a simulated realtime conversational assistant
+
+Voice pipeline is still partially scaffolded.
+
+---
+
+# Current Realtime Flow
+
+Current implemented interaction flow:
+
+1. frontend websocket connects
+2. frontend sends utterance
+3. backend orchestrator processes request
+4. LLM provider streams response chunks
+5. frontend streams assistant response
+6. orchestrator handles interruption events
+7. frontend returns to idle state
+
+Current missing realtime systems:
+- live microphone transport
+- wakeword runtime loop
+- streaming STT
+- streaming TTS playback
+- VAD-driven speech segmentation
+
+---
+
+# Completed This Session
+
+## Backend
+
+Completed:
+- FastAPI backend bootstrap
+- `/health` endpoint
+- `/ws/realtime` websocket endpoint
+- websocket session orchestration
+- interruption handling flow
+- realtime websocket event envelope
+
+Implemented websocket events:
+- `wakeword_detected`
+- `listening_started`
+- `partial_transcript`
+- `transcript_final`
+- `llm_response_chunk`
+- `tts_started`
+- `tts_finished`
+- `assistant_idle`
+
+---
+
+## LLM Layer
+
+Implemented:
+- Groq OpenAI-compatible streaming provider
+- OpenRouter OpenAI-compatible streaming provider
+- mock fallback streaming provider
+
+Current LLM architecture:
+- provider abstraction layer
+- streaming-first design
+- cloud-assisted inference only
+
+---
+
+## Frontend
+
+Completed:
+- Next.js bootstrap
+- realtime websocket client
+- central orb UI
+- assistant status label
+- transcript display
+- assistant response stream area
+- manual wakeword activate button
+- interruption button
+- utterance input form
+
+Frontend currently supports:
+- realtime UI state transitions
+- streamed assistant responses
+- interruption signaling
+
+---
+
+## Placeholder Systems Scaffolded
+
+Scaffolded but not implemented:
+- wakeword
+- stt
+- tts
+- audio
+
+These currently contain placeholders only.
+
+---
+
+# Current Architecture State
+
+## Backend
+
+Architecture:
+- single FastAPI backend process
+- websocket-first communication
+- asyncio orchestration
+- streaming response pipeline
+
+Current backend responsibilities:
+- websocket orchestration
+- LLM streaming
+- interruption handling
+- session coordination
+
+---
+
+## Frontend
+
+Current frontend responsibilities:
+- websocket communication
+- realtime visual state rendering
+- transcript rendering
+- assistant response rendering
+- UI animation state
+
+Frontend is intentionally minimal.
+
+---
+
+# Current Technical Decisions
+
+## Accepted Decisions
+
+- single backend architecture
+- websocket-first realtime communication
+- cloud-assisted LLM inference
+- local-first audio processing
+- streaming-first conversational pipeline
+- minimal futuristic UI
+- interruption support prioritized early
+
+---
+
+## Deferred Decisions
+
+Deferred until later phases:
+- Obsidian RAG
+- vector databases
+- memory systems
+- semantic retrieval
+- graph visualization
+- agent systems
+- automation workflows
+
+---
+
+# Known Gaps / Blockers
+
+## Audio Pipeline
+
+Not implemented yet:
+- live microphone capture
+- audio transport streaming
+- audio buffering
+- microphone lifecycle handling
+
+---
+
+## Wakeword
+
+Not implemented yet:
+- OpenWakeWord runtime loop
+- continuous listening lifecycle
+- wakeword event emission
+
+---
+
+## STT
+
+Not implemented yet:
+- Faster-Whisper streaming transcription
+- partial transcript streaming
+- realtime transcription coordination
+
+---
+
+## VAD
+
+Not implemented yet:
+- Silero VAD integration
+- speech segmentation
+- speech-end detection
+
+---
+
+## TTS
+
+Not implemented yet:
+- Kokoro TTS runtime integration
+- streamed audio generation
+- frontend audio playback pipeline
+
+---
+
+# Current Risks
+
+Potential implementation risks:
+- websocket audio streaming complexity
+- browser microphone permissions
+- synchronization between STT and TTS
+- interruption race conditions
+- browser audio playback latency
+
+Current mitigation strategy:
+> implement incrementally and validate each realtime subsystem independently.
+
+---
+
+# Current Priorities
+
+## Immediate Priorities
+
+1. microphone audio transport
+2. streaming STT
+3. VAD integration
+4. wakeword runtime loop
+5. realtime TTS playback
+
+---
+
+## Near-Term Priorities
+
+After realtime voice pipeline works:
+- improve interruption behavior
+- reduce latency
+- smooth UI transitions
+- optimize streaming flow
+
+---
+
+# Current Testing Status
+
+Currently tested:
+- websocket connection flow
+- streamed LLM response flow
+- interruption signaling
+- frontend realtime updates
+
+Not tested yet:
+- live audio streaming
+- microphone transport
+- realtime STT
+- realtime TTS
+- wakeword detection
+
+---
+
+# Important Notes
+
+Current architecture intentionally prioritizes:
+- simplicity
+- realtime feel
+- low latency
+- incremental implementation
+
+Avoid introducing:
+- premature abstractions
+- heavy orchestration frameworks
+- unnecessary infrastructure complexity
+
+The project goal remains:
+> make the assistant feel alive before making it intelligent.
+
+---
+
+# Recommended Next Session
+
+Recommended next implementation order:
+
+1. microphone capture pipeline
+2. websocket audio chunk transport
+3. realtime STT partial streaming
+4. VAD integration
+5. wakeword runtime loop
+6. realtime TTS playback
+
+Do not start RAG integration yet.
+
+---
+
+# 2026-05-17 (Documentation Continuity Update)
+
+Added:
+- `guide.md` beginner setup guide for Phase 1 baseline.
+
+Clarified in guide:
+- why microphone speech is not yet processed in current baseline.
+- how to validate working system using text utterance + websocket loop.
+- troubleshooting steps for `Disconnected` status and no-response cases.
+
+---
+
+# 2026-05-17 (LLM Reply Reliability Fix)
+
+Changes:
+- Added automatic `.env` loading in backend via `python-dotenv`.
+- Added strict provider/key validation in LLM client:
+  - `groq` without `GROQ_API_KEY` now throws explicit error.
+  - `openrouter` without `OPENROUTER_API_KEY` now throws explicit error.
+- Added realtime error emission to frontend (`error` event), so failures are visible.
+
+Validation:
+- Runtime check confirms backend now reads provider and key values from `.env`.
+- Direct LLM stream test to Groq succeeded and returned real model output.
+
+---
+
+# 2026-05-17 (Phase 1A Audio Transport Implementation)
+
+Implemented:
+- Frontend microphone capture via `navigator.mediaDevices.getUserMedia`.
+- Frontend chunking via `MediaRecorder` every ~300ms.
+- New websocket transport events:
+  - `audio_stream_start`
+  - `audio_chunk`
+  - `audio_stream_stop`
+- Backend audio chunk decode and bounded in-memory buffering.
+- Backend transport feedback events:
+  - `audio_stream_started`
+  - `audio_chunk_received`
+  - `audio_stream_stopped`
+- Frontend transport status panel (sent chunks, buffered chunks, buffered bytes).
+
+Current behavior:
+- Realtime microphone transport is active and testable.
+- STT/TTS/wakeword integration is still pending by design.
+
+Validation:
+- Backend compile check passed.
+- Frontend lint passed.
+
+---
+
+# 2026-05-17 (Phase 1B STT Foundation Implementation)
+
+Implemented:
+- Added backend STT engine using `faster-whisper` (lazy model loading).
+- Added STT settings in config (`model`, `language`, `device`, partial cadence).
+- Added realtime partial transcript emission during active microphone streaming.
+- Added final transcript generation when mic stream stops.
+- Added auto handoff: final transcript -> existing LLM response pipeline.
+
+Frontend updates:
+- Mic lifecycle keeps listening/idle UI states aligned.
+- Existing transcript and assistant areas now support voice flow end-to-end.
+
+Docs updated:
+- `guide.md` rewritten for beginner Phase 1B flow.
+- `requirements/README.md` updated with STT install/config requirements.
+- `decisions.md` updated with Phase 1B architecture rationale.
+
+Validation:
+- `python -m compileall backend` passed.
+- `npm run lint` passed.

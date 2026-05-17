@@ -1,0 +1,345 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
+
+type AssistantState = "idle" | "listening" | "thinking" | "speaking";
+
+type ServerEvent = {
+  event: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+};
+
+const WS_URL =
+  process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:8000/ws/realtime";
+
+const STATUS_LABEL: Record<AssistantState, string> = {
+  idle: "Idle",
+  listening: "Listening",
+  thinking: "Thinking",
+  speaking: "Speaking"
+};
+
+export default function HomePage() {
+  const socketRef = useRef<WebSocket | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioSeqRef = useRef(0);
+  const [connected, setConnected] = useState(false);
+  const [assistantState, setAssistantState] = useState<AssistantState>("idle");
+  const [transcript, setTranscript] = useState("");
+  const [assistantText, setAssistantText] = useState("");
+  const [inputText, setInputText] = useState("");
+  const [lastError, setLastError] = useState("");
+  const [micActive, setMicActive] = useState(false);
+  const [micSupported, setMicSupported] = useState(true);
+  const [micChunksSent, setMicChunksSent] = useState(0);
+  const [micChunksReceived, setMicChunksReceived] = useState(0);
+  const [micBufferedBytes, setMicBufferedBytes] = useState(0);
+  const [micInfo, setMicInfo] = useState("Microphone idle");
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !navigator.mediaDevices ||
+      !window.MediaRecorder
+    ) {
+      setMicSupported(false);
+    }
+
+    const ws = new WebSocket(WS_URL);
+    socketRef.current = ws;
+
+    ws.onopen = () => setConnected(true);
+    ws.onclose = () => setConnected(false);
+    ws.onmessage = (raw) => {
+      const message = JSON.parse(raw.data) as ServerEvent;
+      handleServerEvent(message);
+    };
+
+    return () => {
+      stopMic();
+      ws.close();
+      socketRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const orbAnimation = useMemo(() => {
+    if (assistantState === "listening") {
+      return { scale: [1, 1.1, 1], opacity: [0.7, 1, 0.75] };
+    }
+    if (assistantState === "thinking") {
+      return { scale: [1, 1.05, 1], opacity: [0.6, 0.85, 0.6] };
+    }
+    if (assistantState === "speaking") {
+      return { scale: [1, 1.18, 1], opacity: [0.75, 1, 0.75] };
+    }
+    return { scale: [1, 1.03, 1], opacity: [0.45, 0.6, 0.45] };
+  }, [assistantState]);
+
+  const sendEvent = (event: string, payload: Record<string, unknown> = {}) => {
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    ws.send(JSON.stringify({ event, payload }));
+  };
+
+  const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const raw = String(reader.result ?? "");
+        const commaIndex = raw.indexOf(",");
+        if (commaIndex === -1) {
+          reject(new Error("Unable to encode chunk"));
+          return;
+        }
+        resolve(raw.slice(commaIndex + 1));
+      };
+      reader.onerror = () => reject(new Error("Failed reading audio chunk"));
+      reader.readAsDataURL(blob);
+    });
+
+  const chooseMimeType = () => {
+    const preferred = "audio/webm;codecs=opus";
+    if (MediaRecorder.isTypeSupported(preferred)) {
+      return preferred;
+    }
+    return "audio/webm";
+  };
+
+  const startMic = async () => {
+    if (!micSupported || micActive) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioSeqRef.current = 0;
+      setMicChunksSent(0);
+      setMicChunksReceived(0);
+      setMicBufferedBytes(0);
+      setLastError("");
+
+      const mimeType = chooseMimeType();
+      const recorder = new MediaRecorder(stream, { mimeType });
+      recorderRef.current = recorder;
+
+      sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 300 });
+      setMicInfo(`Mic streaming (${mimeType})`);
+
+      recorder.ondataavailable = async (event) => {
+        if (!event.data || event.data.size === 0) {
+          return;
+        }
+        try {
+          const chunk = await blobToBase64(event.data);
+          audioSeqRef.current += 1;
+          sendEvent("audio_chunk", {
+            chunk,
+            seq: audioSeqRef.current,
+            mime_type: mimeType
+          });
+          setMicChunksSent((prev) => prev + 1);
+        } catch {
+          setLastError("Failed to encode microphone chunk.");
+        }
+      };
+
+      recorder.onstop = () => {
+        sendEvent("audio_stream_stop", {});
+      };
+
+      recorder.start(300);
+      setMicActive(true);
+      setAssistantState("listening");
+    } catch {
+      setLastError("Microphone permission denied or unavailable.");
+      setMicInfo("Microphone access failed");
+    }
+  };
+
+  const stopMic = () => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      recorder.stop();
+    }
+    recorderRef.current = null;
+
+    const stream = mediaStreamRef.current;
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+    mediaStreamRef.current = null;
+    setMicActive(false);
+    setMicInfo("Microphone idle");
+    setAssistantState((prev) => (prev === "listening" ? "idle" : prev));
+  };
+
+  const handleServerEvent = (message: ServerEvent) => {
+    const payloadText = String(message.payload?.text ?? message.payload?.message ?? "");
+    switch (message.event) {
+      case "wakeword_detected":
+      case "listening_started":
+        setAssistantState("listening");
+        break;
+      case "partial_transcript":
+      case "transcript_final":
+        setTranscript(payloadText);
+        setAssistantText("");
+        setAssistantState("thinking");
+        break;
+      case "thinking_started":
+        setAssistantState("thinking");
+        break;
+      case "llm_response_chunk":
+        setAssistantText((prev) => prev + payloadText);
+        setAssistantState("thinking");
+        break;
+      case "tts_started":
+        setAssistantState("speaking");
+        break;
+      case "tts_finished":
+      case "assistant_idle":
+        setAssistantState("idle");
+        break;
+      case "error":
+        setLastError(payloadText || "Unknown error");
+        setAssistantState("idle");
+        break;
+      case "audio_stream_started":
+        setMicInfo("Audio stream started");
+        break;
+      case "audio_chunk_received":
+        setMicChunksReceived(Number(message.payload?.chunk_count ?? 0));
+        setMicBufferedBytes(Number(message.payload?.buffered_bytes ?? 0));
+        break;
+      case "audio_stream_stopped":
+        setMicInfo("Audio stream stopped");
+        setMicBufferedBytes(Number(message.payload?.buffered_bytes ?? 0));
+        break;
+      default:
+        break;
+    }
+  };
+
+  const onSubmitUtterance = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = inputText.trim();
+    if (!trimmed) {
+      return;
+    }
+    sendEvent("user_utterance", { text: trimmed });
+    setLastError("");
+    setInputText("");
+  };
+
+  return (
+    <main className="min-h-screen bg-bg text-text">
+      <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-6 py-10">
+        <header className="mb-12 flex items-center justify-between">
+          <h1 className="text-2xl font-semibold tracking-wide">HERMES</h1>
+          <p className="text-sm text-muted">
+            {connected ? "WebSocket Connected" : "Disconnected"}
+          </p>
+        </header>
+
+        <section className="flex flex-1 flex-col items-center justify-center gap-8">
+          <motion.div
+            className="h-40 w-40 rounded-full bg-gradient-to-b from-accent to-accentSoft shadow-orb"
+            animate={orbAnimation}
+            transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
+          />
+
+          <div className="rounded-xl border border-white/10 bg-panel/70 px-5 py-4 text-center">
+            <p className="text-xs uppercase tracking-[0.24em] text-muted">
+              Assistant State
+            </p>
+            <p className="mt-2 text-xl font-medium">
+              {STATUS_LABEL[assistantState]}
+            </p>
+          </div>
+
+          <div className="w-full rounded-2xl border border-white/10 bg-panel/70 p-5">
+            <p className="text-xs uppercase tracking-[0.24em] text-muted">
+              Transcript
+            </p>
+            <p className="mt-2 min-h-12 text-base text-text/95">
+              {transcript || "No transcript yet"}
+            </p>
+            <p className="mt-4 text-xs uppercase tracking-[0.24em] text-muted">
+              Assistant
+            </p>
+            <p className="mt-2 min-h-16 text-base text-text/95">
+              {assistantText || "Waiting response"}
+            </p>
+            <p className="mt-4 min-h-6 text-sm text-red-300">
+              {lastError ? `Error: ${lastError}` : ""}
+            </p>
+          </div>
+        </section>
+
+        <section className="mt-10 space-y-3">
+          <div className="flex gap-3">
+            <button
+              className="rounded-lg border border-accent/50 px-4 py-2 text-sm text-accent transition hover:bg-accent/10"
+              onClick={() => sendEvent("simulate_wakeword")}
+              type="button"
+            >
+              Activate (Wakeword)
+            </button>
+            <button
+              className="rounded-lg border border-white/15 px-4 py-2 text-sm text-muted transition hover:bg-white/5"
+              onClick={() => sendEvent("interrupt")}
+              type="button"
+            >
+              Interrupt
+            </button>
+            <button
+              className="rounded-lg border border-accent/50 px-4 py-2 text-sm text-accent transition hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!micSupported || micActive}
+              onClick={startMic}
+              type="button"
+            >
+              Start Mic
+            </button>
+            <button
+              className="rounded-lg border border-white/15 px-4 py-2 text-sm text-muted transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!micSupported || !micActive}
+              onClick={stopMic}
+              type="button"
+            >
+              Stop Mic
+            </button>
+          </div>
+
+          <div className="rounded-lg border border-white/10 bg-panel/60 px-4 py-3 text-sm text-muted">
+            <p>{micSupported ? micInfo : "MediaRecorder is not supported on this browser."}</p>
+            <p className="mt-1">
+              Audio transport: sent {micChunksSent} chunk(s), buffered {micChunksReceived} chunk(s),
+              {` ${micBufferedBytes}`} bytes on backend
+            </p>
+          </div>
+
+          <form className="flex gap-3" onSubmit={onSubmitUtterance}>
+            <input
+              className="w-full rounded-lg border border-white/15 bg-transparent px-4 py-2 text-sm text-text outline-none transition focus:border-accent/60"
+              onChange={(event) => setInputText(event.target.value)}
+              placeholder="Type utterance (Phase 1 baseline input)"
+              value={inputText}
+            />
+            <button
+              className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-bg transition hover:opacity-90"
+              type="submit"
+            >
+              Send
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+  );
+}
