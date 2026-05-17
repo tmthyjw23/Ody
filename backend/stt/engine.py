@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -18,6 +19,7 @@ class STTEngine:
     def __init__(self) -> None:
         self._model = None
         self._model_lock = threading.Lock()
+        self._load_error: Exception | None = None
 
     @property
     def enabled(self) -> bool:
@@ -31,22 +33,37 @@ class STTEngine:
     def _load_model(self) -> None:
         if self._model is not None:
             return
+        if self._load_error is not None:
+            raise self._load_error
+        
         with self._model_lock:
             if self._model is not None:
                 return
+            if self._load_error is not None:
+                raise self._load_error
+            
             try:
                 from faster_whisper import WhisperModel
             except ImportError as error:  # pragma: no cover - environment dependent
-                raise RuntimeError(
-                    "STT dependency missing: install with "
-                    "'pip install faster-whisper==1.1.1'"
-                ) from error
+                self._load_error = RuntimeError(
+                    f"STT dependency missing: faster-whisper not found. "
+                    f"Install with 'pip install faster-whisper==1.1.1'. "
+                    f"Current sys.executable: {sys.executable}"
+                )
+                raise self._load_error from error
 
-            self._model = WhisperModel(
-                settings.stt_model_size,
-                device=settings.stt_device,
-                compute_type=settings.stt_compute_type,
-            )
+            try:
+                self._model = WhisperModel(
+                    settings.stt_model_size,
+                    device=settings.stt_device,
+                    compute_type=settings.stt_compute_type,
+                )
+            except Exception as error:  # pragma: no cover
+                self._load_error = RuntimeError(
+                    f"STT model load failed: {error}. "
+                    f"Check model size, device, compute_type settings."
+                )
+                raise self._load_error from error
 
     def _transcribe_sync(self, webm_bytes: bytes, partial: bool) -> str:
         self._load_model()

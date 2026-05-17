@@ -392,3 +392,32 @@ Docs updated:
 Validation:
 - `python -m compileall backend` passed.
 - `npm run lint` passed.
+
+---
+
+# 2026-05-17 (STT Dependency Fix)
+
+Issue:
+- User reported `Error: STT final error: STT dependency missing: install with 'pip install faster-whisper==1.1.1'` when using mic.
+- Backend logs showed no errors; issue appeared only in browser.
+- Root cause: faster-whisper requires `requests` package, which was NOT listed in `backend/requirements.txt`.
+
+Diagnostics:
+- Verified faster-whisper was installed in backend venv but missing dependency caused ImportError in worker threads.
+- Created `test_stt_import.py` to confirm: worker thread import failed with `No module named 'requests'`.
+- Verified `sys.executable` consistency between main and worker threads (both using venv python).
+
+Fixes:
+1. Added `requests==2.32.3` to `backend/requirements.txt`.
+2. Installed requests into backend venv via `pip install requests==2.32.3`.
+3. Enhanced STT error messages to include `sys.executable` path for future debugging.
+4. Verified import test now passes after install.
+
+Updated files:
+- `backend/requirements.txt`: added requests dependency
+- `backend/stt/engine.py`: improved error messages with sys.executable path
+
+Validation:
+- Test script confirmed faster-whisper import now succeeds in worker thread.
+- Backend restarted successfully.
+- Ready for mic testing.
