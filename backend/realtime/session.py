@@ -49,6 +49,17 @@ class RealtimeSession:
         event_name = str(message.get("event", "")).strip()
         payload = message.get("payload", {}) or {}
 
+        if event_name != "audio_chunk":
+            logger.info(f"RECEIVED EVENT: {event_name}")
+        else:
+            # Periodic log for audio chunks to avoid flooding
+            try:
+                seq = int(payload.get("seq", 0))
+                if seq % 50 == 0:
+                    logger.info(f"RECEIVED AUDIO CHUNK: seq={seq}")
+            except:
+                pass
+
         if event_name == "ping":
             await self.send("pong", {})
             return
@@ -145,13 +156,24 @@ class RealtimeSession:
         except (TypeError, ValueError):
             return
 
-        if not chunk_b64 or not self.audio_stream_active:
+        if not chunk_b64:
+            logger.warning("Empty audio chunk received")
+            return
+            
+        if not self.audio_stream_active:
+            # Log once every 100 chunks if inactive to avoid spam but still show the issue
+            if seq % 100 == 0:
+                logger.warning(f"Audio chunk {seq} received while stream NOT active")
             return
 
         try:
             raw = base64.b64decode(chunk_b64, validate=True)
-            # Convert to float32 for engines
-            audio_float32 = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+            audio_int16 = np.frombuffer(raw, dtype=np.int16)
+            audio_float32 = audio_int16.astype(np.float32) / 32768.0
+            
+            if seq % 20 == 0:
+                rms = np.sqrt(np.mean(audio_float32**2))
+                logger.info(f"AUDIO_CHECK: seq={seq} rms={rms:.6f} state={self.state}")
         except Exception as e:
             logger.error(f"Failed to decode or convert audio chunk: {e}")
             return
@@ -160,7 +182,11 @@ class RealtimeSession:
         
         # 1. ALWAYS LISTEN FOR WAKEWORD (if waiting)
         if self.state == STATE_WAITING_FOR_WAKEWORD:
-            detected = self.wakeword_engine.process_audio(audio_float32)
+            if seq % 20 == 0:
+                logger.info(f"DEBUG: Processing wakeword for seq {seq}, samples: {len(audio_float32)}")
+            
+            detected = await asyncio.to_thread(self.wakeword_engine.process_audio, audio_float32)
+            
             if detected:
                 await self._on_wakeword_detected(detected)
                 return # Skip buffering the wakeword itself

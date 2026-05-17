@@ -351,6 +351,25 @@ One simple backend process is preferred.
 
 ---
 
+# Technical Constraints & Environment Rules
+
+To maintain stability on Windows and ensure local model performance:
+
+### Port & Networking
+- **Standard Port:** Always use port `8001` for the backend (avoids Windows 8000 port-squatting).
+- **CORS:** Allow `*` for local development or sync with frontend `NEXT_PUBLIC_WS_URL`.
+
+### Audio Pipeline (Local)
+- **VAD Chunk Size:** `silero-vad` MUST receive audio in chunks of **512 samples** at 16kHz.
+- **Wakeword Sensitivity:** Default threshold should be `0.4` for `openWakeWord` to balance responsiveness and false positives.
+- **STT Model:** Prefer `faster-whisper` **base** model for Indonesian accuracy over `tiny`.
+
+### TTS & Phonemization (Kokoro)
+- **eSpeak-NG:** Requires `eSpeak-NG` installed on the system. Default library path: `C:\Program Files\eSpeak NG\libespeak-ng.dll`.
+- **Phonemizer Monkeypatch:** `phonemizer.backend.espeak.wrapper.EspeakWrapper` must be monkeypatched with a dummy `set_data_path` method to avoid crashes with `misaki` in newer `kokoro` versions.
+
+---
+
 # Recommended Stack
 
 ## Frontend

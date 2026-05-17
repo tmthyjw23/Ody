@@ -15,7 +15,7 @@ class WakewordEngine:
 
     def __init__(self, model_names: list[str] | None = None) -> None:
         self.name = "openwakeword"
-        self.model_names = model_names or ["hey_jarvis"]
+        self.model_names = model_names or ["hey_jarvis", "alexa"]
         self._model: Model | None = None
         
         # openWakeWord expects 1280 samples per prediction (80ms at 16kHz)
@@ -43,23 +43,43 @@ class WakewordEngine:
         """
         model = self._load_model()
         
-        # Add new audio to internal buffer
+        # 1. Add new audio to internal buffer
         self._buffer = np.append(self._buffer, audio_float32)
         
         detected_model = None
         
-        # Process in chunks of 1280 samples
+        # 2. Sequential processing
+        # openWakeWord models are stateful and expect non-overlapping 1280-sample chunks (80ms).
+        # Overlapping chunks will distort the model's temporal state.
+        step_size = 1280 
+        
         while len(self._buffer) >= self.chunk_size:
             chunk = self._buffer[:self.chunk_size]
-            self._buffer = self._buffer[self.chunk_size:]
             
-            # Get predictions
+            # Use raw audio - openWakeWord handles its own feature extraction
+            # and is sensitive to the raw signal's amplitude range.
             prediction = model.predict(chunk)
             
-            # Check if any model exceeds threshold (default 0.5)
+            # Debug log to see scores
+            max_score = 0.0
+            best_mdl = ""
             for mdl, score in prediction.items():
-                if score > 0.5:
-                    logger.info(f"Wakeword detected: {mdl} (score: {score:.2f})")
+                if score > max_score:
+                    max_score = score
+                    best_mdl = mdl
+            
+            # Log scores to monitor detection health
+            if max_score > 0.05:
+                chunk_mean = np.mean(chunk)
+                logger.info(f"Wakeword Score: {best_mdl}={max_score:.4f} (peak={chunk_max:.4f}, mean={chunk_mean:.6f})")
+            elif chunk_max > 0.1:
+                chunk_mean = np.mean(chunk)
+                logger.info(f"LOUD Audio but low score: peak={chunk_max:.4f}, mean={chunk_mean:.6f}, best_score={max_score:.4f}")
+
+            # Check if any model exceeds threshold
+            for mdl, score in prediction.items():
+                if score > 0.4: # Back to standard 0.4 threshold
+                    logger.info(f"WAKEWORD DETECTED: {mdl} (score: {score:.4f})")
                     detected_model = mdl
                     # Clear buffer after detection to avoid double triggers
                     self._buffer = np.zeros(0, dtype=np.float32)
@@ -67,6 +87,13 @@ class WakewordEngine:
             
             if detected_model:
                 break
+            
+            # Slide the window by the FULL chunk size (no overlap)
+            self._buffer = self._buffer[step_size:]
                 
+        # Keep the buffer size reasonable (e.g., last 1 second)
+        if len(self._buffer) > 16000:
+            self._buffer = self._buffer[-16000:]
+            
         return detected_model
 

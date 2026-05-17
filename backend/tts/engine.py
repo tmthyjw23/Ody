@@ -7,6 +7,16 @@ import os
 
 import numpy as np
 import soundfile as sf
+
+# Monkeypatch phonemizer for Kokoro/Misaki compatibility
+try:
+    from phonemizer.backend.espeak.wrapper import EspeakWrapper
+    if not hasattr(EspeakWrapper, "set_data_path"):
+        logging.getLogger("jarvis").info("Monkeypatching phonemizer.backend.espeak.wrapper.EspeakWrapper.set_data_path")
+        EspeakWrapper.set_data_path = classmethod(lambda cls, path: None)
+except ImportError:
+    pass
+
 from kokoro import KPipeline
 
 from backend.config import settings
@@ -36,9 +46,9 @@ class TTSEngine:
 
     def _get_pipeline(self) -> KPipeline:
         if self._pipeline is None:
-            logger.info("Initializing Kokoro KPipeline (lang_code='a')...")
+            logger.info(f"Initializing Kokoro KPipeline (lang_code='{settings.tts_lang_code}')...")
             # Initialization can be slow (downloads model)
-            self._pipeline = KPipeline(lang_code="a")
+            self._pipeline = KPipeline(lang_code=settings.tts_lang_code)
             logger.info("Kokoro KPipeline initialized.")
         return self._pipeline
 

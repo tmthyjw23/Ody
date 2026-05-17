@@ -52,30 +52,43 @@ class VADEngine:
         (End of speech detected).
         """
         model, utils = self._load_model()
-        get_speech_timestamps, save_audio, read_audio, VADIterator, collect_chunks = utils
         
-        # Silero VAD expects a specific tensor format
-        audio_tensor = torch.from_numpy(audio_float32)
+        # Silero VAD expects 512 samples for 16kHz
+        window_size_samples = 512
         
-        # Get probability of speech
-        speech_prob = model(audio_tensor, self.sample_rate).item()
+        # Combine with residual audio from previous call
+        combined_audio = np.concatenate([self._residual_buffer, audio_float32])
         
-        if speech_prob > 0.5:
-            if not self.is_speaking:
-                logger.debug("VAD: Speech started")
-                self.is_speaking = True
-            self.silence_chunks = 0
-        else:
-            if self.is_speaking:
-                self.silence_chunks += 1
-                if self.silence_chunks >= self.speech_end_threshold:
-                    logger.info("VAD: Speech ended (silence threshold reached)")
-                    self.is_speaking = False
-                    self.silence_chunks = 0
-                    return True # End of speech detected
+        # Process in windows of 512
+        num_windows = len(combined_audio) // window_size_samples
+        for i in range(num_windows):
+            start = i * window_size_samples
+            chunk = combined_audio[start : start + window_size_samples]
+                
+            audio_tensor = torch.from_numpy(chunk)
+            speech_prob = model(audio_tensor, self.sample_rate).item()
+            
+            if speech_prob > 0.5:
+                if not self.is_speaking:
+                    logger.debug("VAD: Speech started")
+                    self.is_speaking = True
+                self.silence_chunks = 0
+            else:
+                if self.is_speaking:
+                    self.silence_chunks += 1
+                    if self.silence_chunks >= self.speech_end_threshold:
+                        logger.info("VAD: Speech ended (silence threshold reached)")
+                        self.is_speaking = False
+                        self.silence_chunks = 0
+                        self._residual_buffer = np.zeros(0, dtype=np.float32)
+                        return True # End of speech detected
+        
+        # Save remaining samples for next call
+        self._residual_buffer = combined_audio[num_windows * window_size_samples :]
         
         return False
 
     def reset(self):
         self.is_speaking = False
         self.silence_chunks = 0
+        self._residual_buffer = np.zeros(0, dtype=np.float32)

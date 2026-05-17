@@ -22,6 +22,11 @@ Buka Terminal dan jalankan perintah ini satu per satu untuk memastikan pondasiny
    .venv\Scripts\python.exe -c "import openwakeword; import torch; import numpy; print('✓ Wakeword & VAD Ready')"
    ```
 
+2. **Penting: Instalasi eSpeak-NG (Wajib untuk Suara/TTS):**
+   Ody membutuhkan `eSpeak-NG` untuk menghasilkan suara.
+   *   Download: [eSpeak-NG GitHub](https://github.com/espeak-ng/espeak-ng/releases) (Cari file `.msi` untuk Windows).
+   *   Default path: `C:\Program Files\eSpeak NG\libespeak-ng.dll`. Jika Anda menginstal di tempat lain, ubah di file `.env`.
+
 ### B. Penting: Izin Audio Browser (Chrome/Edge)
 Browser tidak akan memutar suara secara otomatis jika Anda belum berinteraksi dengan halaman.
 *   **Tindakan:** Segera setelah membuka `http://localhost:3000`, **klik di mana saja** (misal klik judul "HERMES") agar browser mengizinkan Ody untuk bersuara.
@@ -66,5 +71,6 @@ npm run dev
 
 ### Masalah: "Ody Memotong Pembicaraan Saya Terlalu Cepat"
 Ini berkaitan dengan sensitivitas VAD. Pastikan Anda bicara dengan jelas dan tanpa jeda yang terlalu panjang di tengah kalimat.
-terlalu panjang di tengah kalimat.
-tengah kalimat.
+
+### Masalah: "Lama Sekali Membalas Saat Pertama Kali Dijalankan"
+Saat pertama kali dijalankan setelah update, sistem akan mendownload model STT `base` (~150MB) atau memuat model TTS. Tunggu sampai muncul tulisan `Uvicorn running on http://0.0.0.0:8001` di terminal backend sebelum mulai berbicara.

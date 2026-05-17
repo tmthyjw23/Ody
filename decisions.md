@@ -175,3 +175,28 @@ Integrate `kokoro` TTS engine and stream full audio responses as base64 WAV blob
 - Cons:
   - Port 8001 is non-standard (requires frontend config sync).
   - Global engine state requires careful handling for concurrent sessions (though fine for current single-user MVP).
+
+## 2026-05-17 - Phase 1D Audio Pipeline Stabilization
+
+### Decision
+
+Implement several critical fixes for audio pipeline stability and accuracy:
+1.  **VAD Chunking:** Enforce 512-sample chunking for `silero-vad` in `VADEngine` to prevent TorchScript crashes (which occur when receiving 4096-sample websocket chunks).
+2.  **Kokoro Monkeypatch:** Apply a dummy `set_data_path` method to `phonemizer.backend.espeak.wrapper.EspeakWrapper` in `main.py` before importing TTS engines, fixing an `AttributeError` caused by version mismatches between `kokoro`, `misaki`, and `phonemizer`.
+3.  **STT Model Upgrade:** Bump `faster-whisper` model from `tiny` to `base` to fix hallucination and accuracy issues, specifically for Indonesian language (`id`).
+4.  **Wakeword Sensitivity:** Lower `openWakeWord` detection threshold from `0.5` to `0.4` and add debugging logs to improve responsiveness to "Alexa" and "Hey Jarvis".
+
+### Why
+
+These are necessary adjustments discovered during end-to-end integration testing of Phase 1D. The audio libraries (`silero-vad`, `phonemizer`) have strict internal expectations that caused silent failures or hard crashes when integrated into the realtime websocket loop. The STT upgrade was required for usability.
+
+### Tradeoffs
+
+- Pros:
+  - Stable server that does not crash on audio input.
+  - Better STT accuracy for non-English languages.
+  - More responsive wakeword.
+- Cons:
+  - `base` STT model uses slightly more RAM and CPU than `tiny`.
+  - Monkeypatching is brittle and relies on internal library structures, though necessary for the current library versions.
+

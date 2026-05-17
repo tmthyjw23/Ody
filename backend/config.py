@@ -9,8 +9,8 @@ from dotenv import load_dotenv
 
 # Load .env automatically so local development works without manual env export.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_ROOT / ".env")
-load_dotenv(Path(__file__).resolve().parent / ".env")
+load_dotenv(PROJECT_ROOT / ".env", override=True)
+load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
 
 @dataclass(slots=True)
@@ -36,12 +36,10 @@ class Settings:
     assistant_system_prompt: str = os.getenv(
         "JARVIS_SYSTEM_PROMPT",
         (
-            "You are Ody, a calm realtime voice companion. "
-            "Speak naturally and briefly. "
+            "You are Javis, follow the jarvis persona and guidelines strictly. "
+            "You are a helpful and concise assistant for the user. "
             "Keep responses conversational and concise. "
-            "You are a deep and powerful"
             "Usually respond in 1-4 short spoken sentences."
-            "dont forget the Context: {context} if available. "
         ),
     )
     stt_enabled: bool = os.getenv("JARVIS_STT_ENABLED", "true").lower() == "true"
@@ -55,6 +53,7 @@ class Settings:
     tts_enabled: bool = os.getenv("JARVIS_TTS_ENABLED", "true").lower() == "true"
     tts_voice: str = os.getenv("JARVIS_TTS_VOICE", "am_fenrir")
     tts_speed: float = float(os.getenv("JARVIS_TTS_SPEED", "1.0"))
+    tts_lang_code: str = os.getenv("JARVIS_TTS_LANG_CODE", "a") # 'a' for American English
     # Manual path for espeak-ng if not in PATH
     espeak_lib_path: str = os.getenv("JARVIS_ESPEAK_LIB_PATH", r"C:\Program Files\eSpeak NG\libespeak-ng.dll")
 

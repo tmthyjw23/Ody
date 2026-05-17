@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 
-type AssistantState = "idle" | "listening" | "thinking" | "speaking";
+type AssistantState = "idle" | "waiting" | "listening" | "thinking" | "speaking";
 
 type ServerEvent = {
   event: string;
@@ -16,6 +16,7 @@ const WS_URL =
 
 const STATUS_LABEL: Record<AssistantState, string> = {
   idle: "Idle",
+  waiting: "Waiting for Wakeword",
   listening: "Listening",
   thinking: "Thinking",
   speaking: "Speaking"
@@ -33,12 +34,19 @@ export default function HomePage() {
   const [assistantText, setAssistantText] = useState("");
   const [inputText, setInputText] = useState("");
   const [lastError, setLastError] = useState("");
-  const [micActive, setMicActive] = useState(false);
+  const micActiveRef = useRef(false);
+  const [micActive, _setMicActive] = useState(false);
+  
+  const setMicActive = (val: boolean) => {
+    micActiveRef.current = val;
+    _setMicActive(val);
+  };
   const [micSupported, setMicSupported] = useState(true);
   const [micChunksSent, setMicChunksSent] = useState(0);
   const [micChunksReceived, setMicChunksReceived] = useState(0);
   const [micBufferedBytes, setMicBufferedBytes] = useState(0);
   const [micInfo, setMicInfo] = useState("Microphone idle");
+  const [micVolume, setMicVolume] = useState(0);
 
   useEffect(() => {
     if (
@@ -68,6 +76,9 @@ export default function HomePage() {
   }, []);
 
   const orbAnimation = useMemo(() => {
+    if (assistantState === "waiting") {
+      return { scale: [1, 1.05, 1], opacity: [0.3, 0.5, 0.3] };
+    }
     if (assistantState === "listening") {
       return { scale: [1, 1.1, 1], opacity: [0.7, 1, 0.75] };
     }
@@ -88,36 +99,23 @@ export default function HomePage() {
     ws.send(JSON.stringify({ event, payload }));
   };
 
-  const blobToBase64 = (blob: Blob): Promise<string> =>
-    new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const raw = String(reader.result ?? "");
-        const commaIndex = raw.indexOf(",");
-        if (commaIndex === -1) {
-          reject(new Error("Unable to encode chunk"));
-          return;
-        }
-        resolve(raw.slice(commaIndex + 1));
-      };
-      reader.onerror = () => reject(new Error("Failed reading audio chunk"));
-      reader.readAsDataURL(blob);
-    });
-
-  const chooseMimeType = () => {
-    const preferred = "audio/webm;codecs=opus";
-    if (MediaRecorder.isTypeSupported(preferred)) {
-      return preferred;
-    }
-    return "audio/webm";
-  };
-
   const startMic = async () => {
     if (!micSupported || micActive) {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Diagnostic: List all devices to console
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const audioDevices = devices.filter(d => d.kind === 'audioinput');
+      console.log("[DEBUG] Available audio devices:", audioDevices);
+
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        } 
+      });
       mediaStreamRef.current = stream;
       audioSeqRef.current = 0;
       setMicChunksSent(0);
@@ -126,18 +124,44 @@ export default function HomePage() {
       setLastError("");
 
       const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
+      if (audioContext.state === "suspended") {
+        await audioContext.resume();
+      }
+      
       const source = audioContext.createMediaStreamSource(stream);
+      
+      // Reset GainNode to 1.0 to avoid clipping and distortion for wakeword engine
+      const gainNode = audioContext.createGain();
+      gainNode.gain.value = 1.0; 
+      
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
-      source.connect(processor);
+      source.connect(gainNode);
+      gainNode.connect(processor);
       processor.connect(audioContext.destination);
 
       const mimeType = "audio/l16;rate=16000";
       sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 250 });
-      setMicInfo(`Mic streaming (PCM 16kHz)`);
+      setMicInfo(`Mic streaming (PCM 16kHz + 2x Gain)`);
 
       processor.onaudioprocess = (e) => {
         const inputData = e.inputBuffer.getChannelData(0);
+        
+        // Diagnostic: Check if we have any signal
+        let max = 0;
+        let sum = 0;
+        for (let i = 0; i < inputData.length; i++) {
+          const val = Math.abs(inputData[i]);
+          if (val > max) max = val;
+          sum += val * val;
+        }
+        const rms = Math.sqrt(sum / inputData.length);
+        setMicVolume(rms);
+
+        if (audioSeqRef.current % 40 === 0) {
+          console.log(`[DEBUG] Mic signal peak: ${max.toFixed(4)}, RMS: ${rms.toFixed(4)}`);
+        }
+
         // Convert float32 to int16
         const pcmData = new Int16Array(inputData.length);
         for (let i = 0; i < inputData.length; i++) {
@@ -145,9 +169,13 @@ export default function HomePage() {
           pcmData[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
         }
 
-        const base64Chunk = btoa(
-          String.fromCharCode.apply(null, new Uint8Array(pcmData.buffer) as any)
-        );
+        // Safer base64 encoding for large buffers
+        const bytes = new Uint8Array(pcmData.buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const base64Chunk = btoa(binary);
 
         audioSeqRef.current += 1;
         sendEvent("audio_chunk", {
@@ -162,7 +190,7 @@ export default function HomePage() {
       (window as any).processor = processor;
 
       setMicActive(true);
-      setAssistantState("listening");
+      setAssistantState("waiting");
     } catch (err) {
       console.error("[DEBUG] Mic error:", err);
       setLastError("Microphone permission denied or unavailable.");
@@ -189,7 +217,8 @@ export default function HomePage() {
     sendEvent("audio_stream_stop", {});
     setMicActive(false);
     setMicInfo("Microphone idle");
-    setAssistantState((prev) => (prev === "listening" ? "idle" : prev));
+    setMicVolume(0);
+    setAssistantState((prev) => (prev === "listening" || prev === "waiting" ? "idle" : prev));
   };
 
   const playAudio = (base64Data: string, mimeType: string) => {
@@ -226,6 +255,9 @@ export default function HomePage() {
     if (audioPlayerRef.current) {
       console.log("[DEBUG] Interrupting ongoing audio playback");
       audioPlayerRef.current.pause();
+      if (audioPlayerRef.current.src) {
+        URL.revokeObjectURL(audioPlayerRef.current.src);
+      }
       audioPlayerRef.current = null;
     }
   };
@@ -265,7 +297,7 @@ export default function HomePage() {
         break;
       case "tts_finished":
       case "assistant_idle":
-        setAssistantState("idle");
+        setAssistantState(micActiveRef.current ? "waiting" : "idle");
         break;
       case "error":
         setLastError(payloadText || "Unknown error");
@@ -385,6 +417,17 @@ export default function HomePage() {
           </div>
 
           <div className="rounded-lg border border-white/10 bg-panel/60 px-4 py-3 text-sm text-muted">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="w-20">Mic Level:</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+                <motion.div 
+                  className="h-full bg-accent"
+                  animate={{ width: `${Math.min(100, micVolume * 100)}%` }}
+                  transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                />
+              </div>
+              <span className="w-12 text-right">{(micVolume * 100).toFixed(1)}%</span>
+            </div>
             <p>{micSupported ? micInfo : "MediaRecorder is not supported on this browser."}</p>
             <p className="mt-1">
               Audio transport: sent {micChunksSent} chunk(s), buffered {micChunksReceived} chunk(s),

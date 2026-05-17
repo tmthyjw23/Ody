@@ -6,6 +6,16 @@ import codecs
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+# Monkeypatch phonemizer for Kokoro/Misaki compatibility
+try:
+    from phonemizer.backend.espeak.wrapper import EspeakWrapper
+    if not hasattr(EspeakWrapper, "set_data_path"):
+        # We need a logger here but it might not be initialized yet, so use a basic one or print
+        print("Monkeypatching phonemizer.backend.espeak.wrapper.EspeakWrapper.set_data_path")
+        EspeakWrapper.set_data_path = classmethod(lambda cls, path: None)
+except ImportError:
+    pass
+
 from backend.config import settings
 from backend.llm.client import LLMClient
 from backend.realtime.session import RealtimeSession
@@ -23,8 +33,7 @@ file_handler = logging.FileHandler("backend.log", mode='w', encoding='utf-8')
 file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
 logging.root.addHandler(file_handler)
 
-# Stream handler with explicit utf-8 for console
-sys.stdout = codecs.getwriter("utf-8")(sys.stdout.detach())
+# Stream handler for console
 stream_handler = logging.StreamHandler(sys.stdout)
 stream_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
 logging.root.addHandler(stream_handler)

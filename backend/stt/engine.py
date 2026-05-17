@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import sys
 import tempfile
 import threading
 from pathlib import Path
 
 from backend.config import settings
+
+logger = logging.getLogger("jarvis")
 
 
 class STTEngine:
@@ -58,11 +61,13 @@ class STTEngine:
                 raise self._load_error from error
 
             try:
+                logger.info(f"STTEngine: Loading Whisper model '{settings.stt_model_size}' on {settings.stt_device}...")
                 self._model = WhisperModel(
                     settings.stt_model_size,
                     device=settings.stt_device,
                     compute_type=settings.stt_compute_type,
                 )
+                logger.info(f"STTEngine: Whisper model '{settings.stt_model_size}' loaded successfully.")
             except Exception as error:  # pragma: no cover
                 self._load_error = RuntimeError(
                     f"STT model load failed: {error}. "
