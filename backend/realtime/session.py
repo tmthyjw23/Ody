@@ -262,4 +262,3 @@ class RealtimeSession:
         if self.websocket.application_state != WebSocketState.CONNECTED:
             return
         await self.websocket.send_json(event(event_name, payload))
-(event_name, payload))

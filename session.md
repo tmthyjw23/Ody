@@ -463,6 +463,63 @@ This section translates the current engineering state into beginner-friendly und
 
 ## What works right now (in simple terms)
 
+- You can talk to the system using microphone (optimized PCM transport).
+- The system can hear your voice and convert it to text instantly.
+- The AI responds using cloud LLM (Groq/OpenRouter).
+- **The AI speaks back to you** using a high-quality voice (Kokoro TTS).
+- The entire voice-to-voice loop is operational.
+
+---
+
+## What still does NOT work yet
+
+- Wakeword ("Hey Ody") is not active yet.
+- AI does NOT automatically start listening without clicking mic (VAD hands-free is next).
+- Continuous hands-free conversation loop is not fully complete.
+
+---
+
+## What the system feels like right now
+
+Right now the system behaves like:
+
+> "You press a mic button → speak → system listens → AI speaks back"
+
+NOT like:
+
+> "You talk naturally and AI always listens and responds like a real assistant"
+
+---
+
+## Why this matters
+
+This gap is intentional.
+
+We are building in steps:
+
+1. Make audio travel reliably
+2. Make speech readable by AI (STT)
+3. Make AI respond correctly (LLM)
+4. Make AI speak back (TTS)
+5. Then add wakeword (hands-free experience)
+
+---
+
+## Current goal of system
+
+The system is currently focused on:
+
+> making voice input stable and reliable before making it feel fully alive
+
+---
+ing)
+
+This section translates the current engineering state into beginner-friendly understanding.
+
+---
+
+## What works right now (in simple terms)
+
 - You can talk to the system using microphone
 - The system can hear your voice and send it to backend
 - The backend can convert your speech into text (STT works)

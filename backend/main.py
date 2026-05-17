@@ -12,12 +12,20 @@ from backend.stt.engine import STTEngine
 from backend.tts.engine import TTSEngine
 from backend.websocket.manager import manager
 
-# Setup logging
+# Setup logging with UTF-8 support
 logging.root.setLevel(logging.INFO)
-file_handler = logging.FileHandler("backend.log", mode='w')
+
+# File handler with explicit utf-8
+file_handler = logging.FileHandler("backend.log", mode='w', encoding='utf-8')
 file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
 logging.root.addHandler(file_handler)
-logging.root.addHandler(logging.StreamHandler(sys.stdout))
+
+# Stream handler with explicit utf-8 for console
+import codecs
+sys.stdout = codecs.getwriter("utf-8")(sys.stdout.detach())
+stream_handler = logging.StreamHandler(sys.stdout)
+stream_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+logging.root.addHandler(stream_handler)
 
 logger = logging.getLogger("jarvis")
 logger.info("Backend starting up with root logging...")
