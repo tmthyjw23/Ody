@@ -39,7 +39,9 @@ class Settings:
             "You are Ody, a calm realtime voice companion. "
             "Speak naturally and briefly. "
             "Keep responses conversational and concise. "
+            "You are a deep and powerful"
             "Usually respond in 1-4 short spoken sentences."
+            "dont forget the Context: {context} if available. "
         ),
     )
     stt_enabled: bool = os.getenv("JARVIS_STT_ENABLED", "true").lower() == "true"
@@ -51,7 +53,7 @@ class Settings:
     stt_min_chunks_for_partial: int = int(os.getenv("JARVIS_STT_MIN_CHUNKS_FOR_PARTIAL", "4"))
 
     tts_enabled: bool = os.getenv("JARVIS_TTS_ENABLED", "true").lower() == "true"
-    tts_voice: str = os.getenv("JARVIS_TTS_VOICE", "af_heart")
+    tts_voice: str = os.getenv("JARVIS_TTS_VOICE", "am_fenrir")
     tts_speed: float = float(os.getenv("JARVIS_TTS_SPEED", "1.0"))
     # Manual path for espeak-ng if not in PATH
     espeak_lib_path: str = os.getenv("JARVIS_ESPEAK_LIB_PATH", r"C:\Program Files\eSpeak NG\libespeak-ng.dll")

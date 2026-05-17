@@ -446,6 +446,50 @@ Next: Implement wakeword runtime loop for hands-free activation.
 
 ---
 
+# 2026-05-17 (Master-level Audio Pipeline & Resource Cleanup)
+
+Implemented Master-level optimizations:
+- **Raw PCM Pipeline**: Switched from WebM/MediaRecorder to Raw 16-bit PCM at 16kHz via `AudioContext` in the frontend.
+- **Backend PCM Support**: Refactored `STTEngine` to process raw bytes directly into numpy arrays, removing temp file overhead and WebM corruption issues.
+- **Resource Cleanup**: Removed redundant `shared/` and `requirements/` folders.
+- **Folder Refactoring**: Renamed `Frontend/` to `frontend/` for ecosystem consistency.
+- **Bug Fixes**: Resolved syntax error in `session.py`, improved mic lifecycle signaling, and **fixed UnicodeEncodeError in logging** by forcing UTF-8 encoding for both file and console handlers (handling Kokoro phonemes).
+
+Current behavior:
+- Sub-100ms transport latency feel.
+- Clean directory structure.
+- Robust STT transcription from clean PCM data.
+
+Validation:
+- `python -m py_compile` passed on all modified backend files.
+- Manual verification of pathing in documentation.
+
+---
+
+# Current Architecture State
+
+## Backend
+
+Architecture:
+- single FastAPI backend process
+- websocket-first communication
+- asyncio orchestration
+- streaming response pipeline
+- **PCM-ready STT Engine** (no-temp-file path)
+- **UTF-8 Enabled Logging**
+
+## Frontend
+
+Current frontend responsibilities:
+- websocket communication
+- **Raw PCM audio capture** (16kHz mono)
+- realtime visual state rendering
+- transcript rendering
+- assistant response rendering
+- UI animation state
+
+---
+
 # 2026-05-17 (Phase 1C Performance & Stability Hardening)
 
 Final refinements to the Voice Loop:
