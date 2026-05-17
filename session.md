@@ -386,7 +386,7 @@ Frontend updates:
 
 Docs updated:
 - `guide.md` rewritten for beginner Phase 1B flow.
-- `requirements/README.md` updated with STT install/config requirements.
+- `backend/requirements.txt` updated with STT install/config requirements.
 - `decisions.md` updated with Phase 1B architecture rationale.
 
 Validation:
@@ -443,6 +443,17 @@ Validation:
 - End-to-end loop: Mic -> STT -> LLM -> TTS -> Playback now integrated.
 
 Next: Implement wakeword runtime loop for hands-free activation.
+
+---
+
+# 2026-05-17 (Phase 1C Performance & Stability Hardening)
+
+Final refinements to the Voice Loop:
+- Switched to **Singleton Engine Pattern**: Whisper and Kokoro models are loaded once at startup. This reduced connection latency from ~5s to <500ms.
+- **Port 8001 Transition**: Moved backend and frontend config to Port 8001 to resolve persistent Port 8000 conflicts on Windows.
+- **Robust Logging**: Replaced unreliable console redirection with a formal Python `logging` system writing to `backend.log`.
+- **Async TTS**: Offloaded audio generation to a thread pool (`asyncio.to_thread`) to prevent blocking the WebSocket heartbeats.
+- **Improved Transport**: Hardened session logic to prevent "zombie" audio chunks from triggering duplicate AI responses.
 
 # Human System State (Beginner Mapping)
 

@@ -210,9 +210,12 @@ class RealtimeSession:
 
     async def _run_partial_transcription(self) -> None:
         try:
-            text = await self.stt_engine.transcribe_webm_bytes(
+            summary = self.audio_buffer.summary()
+            mime_type = self.audio_buffer._metas[0].mime_type if self.audio_buffer._metas else "audio/webm"
+            text = await self.stt_engine.transcribe_audio_bytes(
                 self.audio_buffer.concatenated_bytes(),
                 partial=True,
+                mime_type=mime_type,
             )
             text = text.strip()
             if text and text != self.last_partial_text:
@@ -231,9 +234,11 @@ class RealtimeSession:
         if self.audio_buffer.chunk_count == 0:
             return ""
         try:
-            text = await self.stt_engine.transcribe_webm_bytes(
+            mime_type = self.audio_buffer._metas[0].mime_type if self.audio_buffer._metas else "audio/webm"
+            text = await self.stt_engine.transcribe_audio_bytes(
                 self.audio_buffer.concatenated_bytes(),
                 partial=False,
+                mime_type=mime_type,
             )
             text = text.strip()
             if text:

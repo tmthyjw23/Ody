@@ -672,7 +672,7 @@ Documentation is part of implementation.
 
 After meaningful implementation progress:
 - update session.md
-- update requirements/README.md if necessary
+- update guide.md if necessary
 - update decisions.md if architectural decisions changed
 
 Do not wait for the user to request documentation updates.
@@ -901,4 +901,4 @@ Every implementation decision should support:
 - realtime interaction quality
 
 If a feature increases complexity but does not significantly improve the realtime conversational experience:
-> do not implement it.
+> do not implement it.ot implement it.

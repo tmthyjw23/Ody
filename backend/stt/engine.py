@@ -25,10 +25,10 @@ class STTEngine:
     def enabled(self) -> bool:
         return settings.stt_enabled
 
-    async def transcribe_webm_bytes(self, webm_bytes: bytes, *, partial: bool) -> str:
-        if not webm_bytes:
+    async def transcribe_audio_bytes(self, audio_bytes: bytes, *, partial: bool, mime_type: str = "audio/webm") -> str:
+        if not audio_bytes:
             return ""
-        return await asyncio.to_thread(self._transcribe_sync, webm_bytes, partial)
+        return await asyncio.to_thread(self._transcribe_sync, audio_bytes, partial, mime_type)
 
     def _load_model(self) -> None:
         if self._model is not None:
@@ -43,12 +43,12 @@ class STTEngine:
                 raise self._load_error
             
             try:
+                import numpy as np
                 from faster_whisper import WhisperModel
             except ImportError as error:  # pragma: no cover - environment dependent
                 self._load_error = RuntimeError(
-                    f"STT dependency missing: faster-whisper not found. "
-                    f"Install with 'pip install faster-whisper==1.1.1'. "
-                    f"Current sys.executable: {sys.executable}"
+                    f"STT dependency missing: faster-whisper or numpy not found. "
+                    f"Install with 'pip install faster-whisper==1.1.1 numpy'. "
                 )
                 raise self._load_error from error
 
@@ -65,18 +65,27 @@ class STTEngine:
                 )
                 raise self._load_error from error
 
-    def _transcribe_sync(self, webm_bytes: bytes, partial: bool) -> str:
+    def _transcribe_sync(self, audio_bytes: bytes, partial: bool, mime_type: str) -> str:
         self._load_model()
         assert self._model is not None
+        import numpy as np
 
+        audio_input: str | np.ndarray
         temp_path: Path | None = None
+
         try:
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as temp:
-                temp.write(webm_bytes)
-                temp_path = Path(temp.name)
+            if "pcm" in mime_type.lower() or "l16" in mime_type.lower():
+                # Assume 16-bit PCM, 16kHz mono as per master-level standard
+                audio_input = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+            else:
+                # Fallback to temp file for containerized formats (webm, etc.)
+                with tempfile.NamedTemporaryFile(delete=False, suffix=".webm") as temp:
+                    temp.write(audio_bytes)
+                    temp_path = Path(temp.name)
+                audio_input = str(temp_path)
 
             segments, _ = self._model.transcribe(
-                str(temp_path),
+                audio_input,
                 language=settings.stt_language or None,
                 beam_size=1 if partial else 5,
                 vad_filter=True,

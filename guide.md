@@ -51,7 +51,7 @@ Jangan hanya melihat browser. Buka dua terminal berdampingan:
 ```powershell
 cd d:\Ody
 .venv\Scripts\activate
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn backend.main:app --host 0.0.0.0 --port 8001
 ```
 
 **Terminal B (Frontend):**

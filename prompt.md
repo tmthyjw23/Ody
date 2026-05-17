@@ -6,7 +6,7 @@ You are continuing development of a JARVIS-like realtime voice AI companion.
 Before implementing anything:
 - read `agents.md`
 - read `session.md`
-- read `requirements/README.md`
+- read `backend/requirements.txt`
 - read `decisions.md`
 - understand current Phase 1B state
 

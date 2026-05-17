@@ -125,56 +125,68 @@ export default function HomePage() {
       setMicBufferedBytes(0);
       setLastError("");
 
-      const mimeType = chooseMimeType();
-      const recorder = new MediaRecorder(stream, { mimeType });
-      recorderRef.current = recorder;
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
+      const source = audioContext.createMediaStreamSource(stream);
+      const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
-      sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 300 });
-      setMicInfo(`Mic streaming (${mimeType})`);
+      source.connect(processor);
+      processor.connect(audioContext.destination);
 
-      recorder.ondataavailable = async (event) => {
-        if (!event.data || event.data.size === 0) {
-          return;
+      const mimeType = "audio/l16;rate=16000";
+      sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 250 });
+      setMicInfo(`Mic streaming (PCM 16kHz)`);
+
+      processor.onaudioprocess = (e) => {
+        const inputData = e.inputBuffer.getChannelData(0);
+        // Convert float32 to int16
+        const pcmData = new Int16Array(inputData.length);
+        for (let i = 0; i < inputData.length; i++) {
+          const s = Math.max(-1, Math.min(1, inputData[i]));
+          pcmData[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
         }
-        try {
-          const chunk = await blobToBase64(event.data);
-          audioSeqRef.current += 1;
-          sendEvent("audio_chunk", {
-            chunk,
-            seq: audioSeqRef.current,
-            mime_type: mimeType
-          });
-          setMicChunksSent((prev) => prev + 1);
-        } catch {
-          setLastError("Failed to encode microphone chunk.");
-        }
+
+        const base64Chunk = btoa(
+          String.fromCharCode.apply(null, new Uint8Array(pcmData.buffer) as any)
+        );
+
+        audioSeqRef.current += 1;
+        sendEvent("audio_chunk", {
+          chunk: base64Chunk,
+          seq: audioSeqRef.current,
+          mime_type: mimeType
+        });
+        setMicChunksSent((prev) => prev + 1);
       };
 
-      recorder.onstop = () => {
-        sendEvent("audio_stream_stop", {});
-      };
+      (window as any).audioContext = audioContext;
+      (window as any).processor = processor;
 
-      recorder.start(300);
       setMicActive(true);
       setAssistantState("listening");
-    } catch {
+    } catch (err) {
+      console.error("[DEBUG] Mic error:", err);
       setLastError("Microphone permission denied or unavailable.");
       setMicInfo("Microphone access failed");
     }
   };
 
   const stopMic = () => {
-    const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") {
-      recorder.stop();
+    if ((window as any).processor) {
+      (window as any).processor.disconnect();
+      (window as any).processor.onaudioprocess = null;
+      (window as any).processor = null;
     }
-    recorderRef.current = null;
+    if ((window as any).audioContext) {
+      (window as any).audioContext.close();
+      (window as any).audioContext = null;
+    }
 
     const stream = mediaStreamRef.current;
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
     }
     mediaStreamRef.current = null;
+    sendEvent("audio_stream_stop", {});
     setMicActive(false);
     setMicInfo("Microphone idle");
     setAssistantState((prev) => (prev === "listening" ? "idle" : prev));
