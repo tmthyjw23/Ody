@@ -1,76 +1,65 @@
-# GUIDE PHASE 1D (UNTUK PEMULA TOTAL)
+# Ody Operator's Guide
 
-Panduan ini untuk fase saat ini: **Hands-Free Experience (Wakeword & VAD)**.
+This guide is designed for developers and users to quickly run, test, and troubleshoot the Ody Realtime AI Companion.
 
-## 1) Apa yang sudah bisa sekarang?
+## 1. Setup & Requirements
 
-1. **Always Listening**: Cukup klik `Start Mic` satu kali, dan Ody akan menunggu panggilannmu.
-2. **Wakeword Detection**: Panggil Ody dengan kata **"Hey Jarvis"**.
-3. **Auto-Stop (VAD)**: Kamu tidak perlu klik `Stop Mic`. Ody akan tahu sendiri kapan kamu berhenti bicara dan langsung menjawab.
-4. **Full Loop**: Wakeword -> Bicara -> Ody Jawab -> Ody kembali menunggu Wakeword.
+### System Prerequisites
+- **OS:** Windows (preferred for current build)
+- **Python:** 3.10 or 3.11
+- **Node.js:** 18+ (for Frontend)
+- **Library:** [eSpeak-NG](https://github.com/espeak-ng/espeak-ng/releases) installed at `C:\Program Files\eSpeak NG\libespeak-ng.dll` (Required for TTS).
 
-## 2) Persiapan SEBELUM Debugging (WAJIB)
-
-Jika ada error atau suara tidak muncul, lakukan langkah-langkah persiapan ini dulu:
-
-### A. Verifikasi Dependency Utama
-Buka Terminal dan jalankan perintah ini satu per satu untuk memastikan pondasinya kuat:
-
-1. **Cek Library Python (Tambahan Hands-Free):**
-   ```powershell
-   cd d:\Ody\backend
-   .venv\Scripts\python.exe -c "import openwakeword; import torch; import numpy; print('✓ Wakeword & VAD Ready')"
-   ```
-
-2. **Penting: Instalasi eSpeak-NG (Wajib untuk Suara/TTS):**
-   Ody membutuhkan `eSpeak-NG` untuk menghasilkan suara.
-   *   Download: [eSpeak-NG GitHub](https://github.com/espeak-ng/espeak-ng/releases) (Cari file `.msi` untuk Windows).
-   *   Default path: `C:\Program Files\eSpeak NG\libespeak-ng.dll`. Jika Anda menginstal di tempat lain, ubah di file `.env`.
-
-### B. Penting: Izin Audio Browser (Chrome/Edge)
-Browser tidak akan memutar suara secara otomatis jika Anda belum berinteraksi dengan halaman.
-*   **Tindakan:** Segera setelah membuka `http://localhost:3000`, **klik di mana saja** (misal klik judul "HERMES") agar browser mengizinkan Ody untuk bersuara.
+### API Keys
+Create a `.env` file in the project root based on `.env.example`. You need:
+- `GROQ_API_KEY` (Get it from Groq Console) OR `OPENROUTER_API_KEY`.
 
 ---
 
-## 3) Cara Menjalankan Aplikasi
+## 2. Running the Project
 
-**Terminal A (Backend):**
-```powershell
-cd d:\Ody
-.venv\Scripts\activate
-uvicorn backend.main:app --host 0.0.0.0 --port 8001
-```
+### Step 1: Start the Backend
+1. Open a PowerShell terminal in the project root.
+2. Run: `.\start-backend.ps1`
+3. Wait until you see: `INFO: Application startup complete`.
+4. **Note:** Backend runs on port `8001`.
 
-**Terminal B (Frontend):**
-```powershell
-cd d:\Ody\frontend
-npm run dev
-```
-
----
-
-## 4) Langkah Testing Phase 1D (Hands-Free)
-
-1. Buka `http://localhost:3000`.
-2. Klik `Start Mic` sekali. (Status: `Mic streaming (PCM 16kHz)`).
-3. **Panggil**: Katakan "Alexa" (atau "Hey Jarvis").
-4. **Lihat Orb**: Orb akan berdenyut (Listening) saat Wakeword terdeteksi.
-5. **Bicara**: Tanyakan sesuatu, misal "Apa kabar?".
-6. **Diam**: Berhenti bicara selama ~1 detik. Ody akan otomatis memproses jawaban.
-7. **Dengar**: Ody akan menjawab lewat suara. Setelah selesai, Ody kembali ke mode menunggu panggilan.
+### Step 2: Start the Frontend
+1. Open a second terminal in the `frontend` folder.
+2. Run: `npm install` (first time only).
+3. Run: `npm run dev`.
+4. Open [http://localhost:3000](http://localhost:3000) in your browser (Chrome/Edge recommended).
 
 ---
 
-## 5) Troubleshooting Wakeword
+## 3. How to Use (Hands-Free Loop)
 
-### Masalah: "Ody Tidak Menjawab saat Dipanggil"
-1. Pastikan volume mic Anda cukup keras.
-2. Cek log backend: Apakah ada tulisan `Wakeword detected`?
-3. Coba panggil dengan nada yang jelas dan jeda sedikit setelah kata "Alexa".
+1. **Start Mic:** Click the "Start Mic" button. Allow microphone permissions.
+2. **Wake Ody:** Say clearly: **"Alexa"** or **"Hey Jarvis"**.
+3. **Orb Color:** The orb will glow brighter and status will change to **"Listening"**.
+4. **Speak:** Talk to Ody naturally in Indonesian or English.
+5. **Auto-Stop:** Stop talking for about 2-3 seconds. Ody will automatically detect you're done.
+6. **Respond:** Ody will process (Thinking) and then speak back (Speaking).
+7. **Interrupt:** If Ody is talking too much, just speak over him or click "Interrupt".
 
-### Masalah: "Ody Memotong Pembicaraan Saya Terlalu Cepat"
-Ini berkaitan dengan sensitivitas VAD. Pastikan Anda bicara dengan jelas dan tanpa jeda yang terlalu panjang di tengah kalimat.
+---
 
-### Masalah: "Lama Sekali Membalas Saat Pertama Kali Dijalankan"
-Saat pertama kali dijalankan setelah update, sistem akan mendownload model STT `base` (~150MB) atau memuat model TTS. Tunggu sampai muncul tulisan `Uvicorn running on http://0.0.0.0:8001` di terminal backend sebelum mulai berbicara.
+## 4. Troubleshooting
+
+| Issue | Check This |
+| :--- | :--- |
+| **Wakeword not triggering** | Check "Mic Level" in the app. If it's too low, move closer. Say "Alexa" slowly. |
+| **"Waiting for response" forever** | Check if your API key is valid. Check backend terminal for LLM errors. |
+| **Ody doesn't stop listening** | Ensure your room is quiet. High background noise can trick the auto-stop sensor. |
+| **No Sound** | Ensure eSpeak-NG is installed at the correct path specified in `.env`. |
+
+---
+
+## 5. Current Version Status (Phase 1D)
+
+- **Wakeword:** Works with "Alexa" and "Hey Jarvis".
+- **STT:** Uses Faster-Whisper Base model (Optimized for Indonesian).
+- **TTS:** Uses Kokoro (High quality, local).
+- **Hands-free:** Fully integrated.
+
+*Happy Vibecoding!*

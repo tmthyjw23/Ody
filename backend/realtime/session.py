@@ -189,14 +189,20 @@ class RealtimeSession:
             
             if detected:
                 await self._on_wakeword_detected(detected)
-                return # Skip buffering the wakeword itself
+                return 
+        else:
+            # CRITICAL: Flush wakeword engine with silence while active 
+            # to prevent "freezing" the detection score from the last trigger.
+            # This prevents ghost triggers when returning to WAITING state.
+            silence = np.zeros_like(audio_float32)
+            await asyncio.to_thread(self.wakeword_engine.process_audio, silence)
 
         # 2. IF ACTIVE, BUFFER AND PROCESS VAD/STT
         if self.state == STATE_ACTIVE_LISTENING:
             self.audio_buffer.append_chunk(raw=raw, seq=seq, mime_type=mime_type)
             
-            # Auto-stop via VAD
-            if self.vad_engine.process_audio(audio_float32):
+            # Auto-stop via VAD - Moved to thread to prevent blocking
+            if await asyncio.to_thread(self.vad_engine.process_audio, audio_float32):
                 logger.info("VAD detected end of speech. Auto-stopping transcription turn.")
                 # We don't stop the mic stream, just the current turn and transcribe
                 await self._stop_listening_and_transcribe(manual=False)
@@ -204,6 +210,10 @@ class RealtimeSession:
 
             # Also emit partial transcripts so the user sees something happening
             await self._maybe_emit_partial_transcript()
+        else:
+            # For UX: Even when waiting, keep a small rolling buffer of recent audio 
+            # so the "Bytes on backend" is not 0, and we have context if needed.
+            self.audio_buffer.append_chunk(raw=raw, seq=seq, mime_type=mime_type)
         
         # Send receipt back for monitoring
         await self.send(

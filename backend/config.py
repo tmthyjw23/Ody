@@ -43,8 +43,8 @@ class Settings:
         ),
     )
     stt_enabled: bool = os.getenv("JARVIS_STT_ENABLED", "true").lower() == "true"
-    stt_model_size: str = os.getenv("JARVIS_STT_MODEL_SIZE", "tiny")
-    stt_language: str = os.getenv("JARVIS_STT_LANGUAGE", "id")
+    stt_model_size: str = os.getenv("JARVIS_STT_MODEL_SIZE", "base")
+    stt_language: str = os.getenv("JARVIS_STT_LANGUAGE", "en")
     stt_device: str = os.getenv("JARVIS_STT_DEVICE", "cpu")
     stt_compute_type: str = os.getenv("JARVIS_STT_COMPUTE_TYPE", "int8")
     stt_partial_every_chunks: int = int(os.getenv("JARVIS_STT_PARTIAL_EVERY_CHUNKS", "6"))

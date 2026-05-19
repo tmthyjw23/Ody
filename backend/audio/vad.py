@@ -22,10 +22,8 @@ class VADEngine:
         self.is_speaking = False
         self.silence_chunks = 0
         # How many chunks of silence before we consider speech ended
-        # At ~250ms per chunk (from frontend), 3-4 chunks is ~750ms-1s
-        # If frontend sends every 100ms, this would be different.
-        # Frontend sends 4096 samples at 16kHz = ~256ms per chunk.
-        self.speech_end_threshold = 3 
+        # At ~250ms per chunk (from frontend), 10 chunks is ~2.5 seconds
+        self.speech_end_threshold = 10 
         
         logger.info("VADEngine initialized.")
         # Preload model to reduce runtime latency
@@ -68,21 +66,27 @@ class VADEngine:
             audio_tensor = torch.from_numpy(chunk)
             speech_prob = model(audio_tensor, self.sample_rate).item()
             
-            if speech_prob > 0.5:
+            if speech_prob > 0.4: # Lowered threshold slightly for detection
                 if not self.is_speaking:
-                    logger.debug("VAD: Speech started")
+                    logger.info(f"VAD: Speech started (prob={speech_prob:.4f})")
                     self.is_speaking = True
                 self.silence_chunks = 0
             else:
                 if self.is_speaking:
                     self.silence_chunks += 1
+                    if self.silence_chunks % 5 == 0:
+                        logger.debug(f"VAD: Silence accumulating ({self.silence_chunks}/{self.speech_end_threshold})")
                     if self.silence_chunks >= self.speech_end_threshold:
-                        logger.info("VAD: Speech ended (silence threshold reached)")
+                        logger.info(f"VAD: Speech ended (silence threshold {self.speech_end_threshold} reached)")
                         self.is_speaking = False
                         self.silence_chunks = 0
                         self._residual_buffer = np.zeros(0, dtype=np.float32)
                         return True # End of speech detected
         
+        # Log periodically if speaking but no transition
+        if self.is_speaking and num_windows > 0:
+             logger.debug(f"VAD: Still speaking (silence_chunks={self.silence_chunks})")
+             
         # Save remaining samples for next call
         self._residual_buffer = combined_audio[num_windows * window_size_samples :]
         
