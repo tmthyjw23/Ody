@@ -26,6 +26,7 @@ logger = logging.getLogger("jarvis")
 # Session States
 STATE_WAITING_FOR_WAKEWORD = "waiting_for_wakeword"
 STATE_ACTIVE_LISTENING = "active_listening"
+STATE_SPEAKING = "speaking"
 
 @dataclass
 class RealtimeSession:
@@ -128,17 +129,30 @@ class RealtimeSession:
             await self._stop_listening_and_transcribe(manual=True)
             return
 
+        if event_name == "tts_finished":
+            # Frontend reported that playback is complete.
+            # If we were speaking a wakeword response, go to listening.
+            # If we were speaking an LLM response, go to waiting for wakeword.
+            if self.state == STATE_SPEAKING:
+                # Decide next state based on whether we have recent user audio
+                if self.audio_buffer.chunk_count > 0:
+                     self.state = STATE_ACTIVE_LISTENING
+                else:
+                     self.state = STATE_WAITING_FOR_WAKEWORD
+            logger.info(f"TTS finished event received. Backend state -> {self.state}")
+            return
+
         await self.send("error", {"message": f"Unknown event: {event_name}"})
 
     async def _on_wakeword_detected(self, wakeword_name: str) -> None:
         logger.info(f"Transitioning to ACTIVE_LISTENING via: {wakeword_name}")
         await self.interrupt_generation()
-        self.state = STATE_ACTIVE_LISTENING
+        self.state = STATE_SPEAKING # High threshold mode
         self.audio_buffer.clear() # Clear wakeword audio from buffer
         self.vad_engine.reset()
         self.wakeword_engine.reset() # Reset engine to clear its internal buffer too
         await self.send("wakeword_detected", {"wakeword": wakeword_name})
-        await self.send("listening_started", {})
+        await self.send("listening_started", {"initial": True})
 
         # Immediate response without LLM
         immediate_text = "Yes, Sir"
@@ -314,6 +328,7 @@ class RealtimeSession:
 
             logger.info(f"LLM response complete: '{assistant_text}'")
             await self.send("tts_started", {"text": assistant_text})
+            self.state = STATE_SPEAKING
 
             if settings.tts_enabled:
                 try:
@@ -338,9 +353,11 @@ class RealtimeSession:
             if self.interrupted.is_set():
                 logger.info("Conversation turn interrupted at the end.")
                 return
-            await self.send("tts_finished", {})
+            
+            # Note: We no longer send tts_finished from here, 
+            # we wait for the frontend to report it.
             await self.send("assistant_idle", {})
-            logger.info("Conversation turn finished successfully.")
+            logger.info("Conversation turn sent to TTS.")
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
