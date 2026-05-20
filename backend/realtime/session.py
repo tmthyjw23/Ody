@@ -115,8 +115,23 @@ class RealtimeSession:
         self.state = STATE_ACTIVE_LISTENING
         self.audio_buffer.clear() # Clear wakeword audio from buffer
         self.vad_engine.reset()
+        self.wakeword_engine.reset() # Reset engine to clear its internal buffer too
         await self.send("wakeword_detected", {"wakeword": wakeword_name})
         await self.send("listening_started", {})
+
+        # Immediate response without LLM
+        immediate_text = "Yes, Sir"
+        await self.send("llm_response_chunk", {"text": immediate_text})
+        
+        # Check cache first for zero latency
+        audio_bytes = self.tts_engine._response_cache.get(immediate_text.lower())
+        if not audio_bytes:
+            # Fallback to generation if not in cache for some reason
+            audio_bytes = await self.tts_engine.generate_audio(immediate_text)
+            
+        if audio_bytes:
+            audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
+            await self.send("tts_audio", {"audio": audio_b64, "mime_type": "audio/wav"})
 
     async def _stop_listening_and_transcribe(self, manual: bool = False) -> None:
         if manual:
@@ -139,6 +154,7 @@ class RealtimeSession:
         # Reset to waiting for wakeword for next turn
         self.state = STATE_WAITING_FOR_WAKEWORD
         self.audio_buffer.clear()
+        self.wakeword_engine.reset()
         
         if final_text:
             await self.interrupt_generation()

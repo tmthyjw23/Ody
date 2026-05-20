@@ -86,13 +86,9 @@ class WakewordEngine:
             for mdl, score in prediction.items():
                 if score > 0.4: # Back to standard 0.4 threshold
                     logger.info(f"WAKEWORD DETECTED: {mdl} (score: {score:.4f})")
-                    detected_model = mdl
-                    # Clear buffer after detection to avoid double triggers
+                    # Clear buffer after detection to avoid double triggers in subsequent calls
                     self._buffer = np.zeros(0, dtype=np.float32)
-                    break
-            
-            if detected_model:
-                break
+                    return mdl # Return immediately to prevent multiple triggers from one buffer
             
             # Slide the window by the FULL chunk size (no overlap)
             self._buffer = self._buffer[step_size:]
@@ -101,5 +97,15 @@ class WakewordEngine:
         if len(self._buffer) > 16000:
             self._buffer = self._buffer[-16000:]
             
-        return detected_model
+        return None
+
+    def reset(self) -> None:
+        """Clears the internal audio buffer and resets model state if possible."""
+        self._buffer = np.zeros(0, dtype=np.float32)
+        if self._model:
+            # openWakeWord Model doesn't have a public reset, 
+            # but we can re-initialize internal state if needed.
+            # For now, clearing the buffer is the most important.
+            pass
+        logger.info("WakewordEngine buffer reset.")
 

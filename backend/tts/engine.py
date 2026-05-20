@@ -33,16 +33,31 @@ class TTSEngine:
     def __init__(self) -> None:
         self.name = "kokoro"
         self._pipeline: KPipeline | None = None
+        # Cache for short immediate responses (e.g., "Yes, Sir")
+        self._response_cache: dict[str, bytes] = {}
+        
         # Set phonemizer library path if provided in config
         if settings.espeak_lib_path and os.path.exists(settings.espeak_lib_path):
             os.environ["PHONEMIZER_ESPEAK_LIBRARY"] = settings.espeak_lib_path
         
         logger.info(f"TTSEngine initialized. Espeak path: {os.environ.get('PHONEMIZER_ESPEAK_LIBRARY')}")
-        # Preload pipeline to reduce runtime latency
+        # Preload pipeline and pre-warm cache
         try:
             self._get_pipeline()
+            asyncio.create_task(self._prewarm_cache())
         except Exception as e:
             logger.error(f"TTSEngine: Initial pipeline load failed: {e}")
+
+    async def _prewarm_cache(self):
+        """Pre-generate common short responses to ensure zero latency."""
+        common_phrases = ["Yes, Sir", "Online, Sir"]
+        for phrase in common_phrases:
+            try:
+                logger.info(f"Pre-warming TTS cache for: '{phrase}'")
+                audio = await self.generate_audio(phrase)
+                self._response_cache[phrase.lower()] = audio
+            except Exception as e:
+                logger.error(f"Failed to pre-warm cache for '{phrase}': {e}")
 
     def _get_pipeline(self) -> KPipeline:
         if self._pipeline is None:
