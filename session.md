@@ -53,6 +53,11 @@
 
 ## 4. Recent Changes Log (History)
 
+* **2026-05-20: Audio Visualizer Sync (The Pulsing Halo)**
+    * **Web Audio API:** Integrated `AnalyserNode` to capture frequency and time-domain data from both microphone and TTS streams.
+    * **Halo Visualizer:** Implemented a circular SVG waveform that reacts to audio frequencies around the Orb.
+    * **Core Sync:** Connected the Orb's scale directly to real-time audio amplitude (RMS) with smoothing for an "organic" feel.
+
 * **2026-05-20: Short-term Memory (Conversation Context)**
     * **LLMClient:** Refactored to support list-based message history instead of single prompts, enabling multi-turn context.
     * **RealtimeSession:** Integrated `message_history` (limit 10 messages) to store user and assistant interactions.

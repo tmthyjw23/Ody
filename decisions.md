@@ -1,5 +1,28 @@
 # Architecture Decisions
 
+## 2026-05-20 - Unified Audio Visualizer (The Pulsing Halo)
+
+### Decision
+
+1.  **Unified Data Source:** Used a single `AnalyserNode` connected to both the user's `MediaStreamSource` and Ody's `MediaElementSource` (TTS player).
+2.  **Hybrid Visualization:** Combined a circular SVG waveform (Halo) for frequency data with dynamic CSS scaling (Core pulse) for amplitude data.
+3.  **Client-Side Animation Loop:** Implemented using `requestAnimationFrame` for 60fps responsiveness, independent of the WebSocket message frequency.
+
+### Why
+
+- A unified analyzer ensures that the visual identity of Ody remains consistent whether he is "hearing" or "speaking".
+- Circular waveforms are more evocative of a futuristic AI than linear bars and fit perfectly with our "Zero UI" Orb-centric design.
+- Direct Web Audio API integration provides the lowest possible latency for visual feedback, reinforcing the "Realtime" core product philosophy.
+
+### Tradeoffs
+
+- Pros:
+  - Highly responsive visual presence.
+  - Symmetrical interaction feedback (user and AI both affect the Orb).
+- Cons:
+  - Increases client-side CPU/GPU usage (SVG path recalculations 60 times per second).
+  - Web Audio API behavior can vary slightly between browsers (e.g., auto-play policies).
+
 ## 2026-05-20 - Short-term Conversation Memory (Context)
 
 ### Decision
