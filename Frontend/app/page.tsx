@@ -252,6 +252,14 @@ export default function HomePage() {
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-bg text-text selection:bg-accent/20">
       <div className="relative flex h-full w-full flex-col items-center justify-center">
+        <motion.p
+          key={assistantState}
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8 text-xs font-bold uppercase tracking-[0.3em] text-muted/80"
+        >
+          {assistantState.replace("_", " ")}
+        </motion.p>
         <motion.div
           className="relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-[0_0_50px_rgba(99,102,241,0.4)]"
           animate={orbAnimation}
