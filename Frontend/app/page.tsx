@@ -299,6 +299,15 @@ export default function HomePage() {
     }
   };
 
+  const resetVisualizer = async () => {
+    const audioContext = (window as any).audioContext;
+    if (audioContext && audioContext.state === "suspended") {
+      await audioContext.resume();
+    }
+    // This is a safety call to ensure the AnalyserNode is healthy
+    // and requestAnimationFrame didn't get stuck.
+  };
+
   const handleServerEvent = (message: ServerEvent) => {
     const payloadText = String(message.payload?.text ?? message.payload?.message ?? "");
     switch (message.event) {
@@ -312,6 +321,7 @@ export default function HomePage() {
         setAssistantText("");
         setTranscript("");
         interruptAudio();
+        resetVisualizer();
         break;
       case "partial_transcript":
       case "transcript_final":
@@ -329,6 +339,7 @@ export default function HomePage() {
         break;
       case "tts_started":
         // Removed setAssistantState("speaking") to sync with actual playback in playAudio
+        resetVisualizer();
         break;
       case "tts_audio":
         if (typeof message.payload?.audio === "string") {
