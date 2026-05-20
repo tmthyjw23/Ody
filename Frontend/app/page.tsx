@@ -76,19 +76,18 @@ export default function HomePage() {
   }, []);
 
   const orbAnimation = useMemo(() => {
-    if (assistantState === "waiting") {
-      return { scale: [1, 1.05, 1], opacity: [0.3, 0.5, 0.3] };
+    switch (assistantState) {
+      case "waiting":
+        return { scale: [1, 1.05, 1], opacity: [0.5, 0.7, 0.5] };
+      case "listening":
+        return { scale: [1, 1.15, 1], opacity: [0.8, 1, 0.8] };
+      case "thinking":
+        return { scale: [1.1, 1.05, 1.1], rotate: [0, 360], opacity: 0.9 };
+      case "speaking":
+        return { scale: [1, 1.25, 1], opacity: 1 };
+      default:
+        return { scale: 1, opacity: 0.6 };
     }
-    if (assistantState === "listening") {
-      return { scale: [1, 1.1, 1], opacity: [0.7, 1, 0.75] };
-    }
-    if (assistantState === "thinking") {
-      return { scale: [1, 1.05, 1], opacity: [0.6, 0.85, 0.6] };
-    }
-    if (assistantState === "speaking") {
-      return { scale: [1, 1.18, 1], opacity: [0.75, 1, 0.75] };
-    }
-    return { scale: [1, 1.03, 1], opacity: [0.45, 0.6, 0.45] };
   }, [assistantState]);
 
   const sendEvent = (event: string, payload: Record<string, unknown> = {}) => {
@@ -300,7 +299,11 @@ export default function HomePage() {
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-bg text-text selection:bg-accent/20">
       <div className="relative flex h-full w-full flex-col items-center justify-center">
-        {/* Content will go here in next steps */}
+        <motion.div
+          className="relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-[0_0_50px_rgba(99,102,241,0.4)]"
+          animate={orbAnimation}
+          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+        />
       </div>
     </main>
   );
