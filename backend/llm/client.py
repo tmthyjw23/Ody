@@ -10,7 +10,7 @@ from backend.config import settings
 
 
 class LLMClient:
-    async def stream_response(self, user_text: str) -> AsyncIterator[str]:
+    async def stream_response(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
         provider = settings.llm_provider.lower().strip()
 
         if provider == "groq":
@@ -23,7 +23,7 @@ class LLMClient:
                 api_key=settings.groq_api_key,
                 base_url=settings.groq_base_url,
                 model=settings.groq_model,
-                user_text=user_text,
+                messages=messages,
                 headers={},
             ):
                 yield chunk
@@ -39,7 +39,7 @@ class LLMClient:
                 api_key=settings.openrouter_api_key,
                 base_url=settings.openrouter_base_url,
                 model=settings.openrouter_model,
-                user_text=user_text,
+                messages=messages,
                 headers={
                     "HTTP-Referer": "http://localhost:3000",
                     "X-Title": "Jarvis Realtime Companion",
@@ -54,7 +54,7 @@ class LLMClient:
                 "Use one of: mock, groq, openrouter."
             )
 
-        async for chunk in self._stream_mock_response(user_text):
+        async for chunk in self._stream_mock_response(messages):
             yield chunk
 
     async def _stream_openai_compatible(
@@ -63,17 +63,14 @@ class LLMClient:
         api_key: str,
         base_url: str,
         model: str,
-        user_text: str,
+        messages: list[dict[str, str]],
         headers: dict[str, str],
     ) -> AsyncIterator[str]:
         payload = {
             "model": model,
             "stream": True,
             "temperature": 0.4,
-            "messages": [
-                {"role": "system", "content": settings.assistant_system_prompt},
-                {"role": "user", "content": user_text},
-            ],
+            "messages": messages,
         }
         request_headers = {
             "Authorization": f"Bearer {api_key}",
@@ -109,7 +106,8 @@ class LLMClient:
                     if text:
                         yield text
 
-    async def _stream_mock_response(self, user_text: str) -> AsyncIterator[str]:
+    async def _stream_mock_response(self, messages: list[dict[str, str]]) -> AsyncIterator[str]:
+        user_text = messages[-1]["content"] if messages else ""
         message = (
             f"Saya dengar: '{user_text}'. "
             "Sistem realtime kita aktif dan siap lanjut. "

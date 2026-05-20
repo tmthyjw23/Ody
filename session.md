@@ -53,6 +53,11 @@
 
 ## 4. Recent Changes Log (History)
 
+* **2026-05-20: Short-term Memory (Conversation Context)**
+    * **LLMClient:** Refactored to support list-based message history instead of single prompts, enabling multi-turn context.
+    * **RealtimeSession:** Integrated `message_history` (limit 10 messages) to store user and assistant interactions.
+    * **Turn Logic:** Updated conversation turns to append messages to history and prune old ones to maintain context window efficiency.
+
 * **2026-05-20: Hermes "Zero UI" Redesign**
     * **Visual Identity:** Transitioned from a functional dashboard to a minimalist full-viewport stage using Tailwind CSS and CSS variables.
     * **Orb Animation:** Implemented a high-fidelity breathing orb with Framer Motion that reacts visually to the assistant's state (`waiting`, `listening`, `thinking`, `speaking`).

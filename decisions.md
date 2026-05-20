@@ -1,5 +1,28 @@
 # Architecture Decisions
 
+## 2026-05-20 - Short-term Conversation Memory (Context)
+
+### Decision
+
+1.  **History Storage:** Implemented an in-memory `message_history` list within the `RealtimeSession` class.
+2.  **Pruning Strategy:** Applied a sliding window approach with a `max_history` limit of 10 messages (user + assistant) to prevent context window bloat and manage latency.
+3.  **Client Refactor:** Decoupled prompt construction from `LLMClient`, requiring the client to accept a standard list of message dictionaries.
+
+### Why
+
+- For the assistant to feel like a "companion", it must be able to handle follow-up questions and maintain context across turns.
+- In-memory storage is sufficient for the current phase (Phase 1), as long-term persistence (RAG/Database) is slated for later phases.
+- Pruning history ensures that we stay within model token limits and avoid increasing costs and latency as the session progresses.
+
+### Tradeoffs
+
+- Pros:
+  - Supports follow-up questions (e.g., "Tell me more about that").
+  - Better conversational flow.
+- Cons:
+  - Slightly higher token usage per turn (as history grows).
+  - Context is lost if the backend process restarts or the WebSocket disconnects (temporary per-session memory).
+
 ## 2026-05-20 - "Zero UI" Frontend Redesign (The Floating Essence)
 
 ### Decision

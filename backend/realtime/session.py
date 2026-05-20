@@ -42,8 +42,13 @@ class RealtimeSession:
     audio_chunk_seq: int = 0
     last_partial_text: str = ""
     
-    # New Hands-free state
+    # Hands-free state
     state: str = STATE_WAITING_FOR_WAKEWORD
+
+    # Conversation History
+    message_history: list[dict[str, str]] = field(default_factory=list)
+    max_history: int = 10
+
 
     async def handle_message(self, message: dict[str, Any]) -> None:
         event_name = str(message.get("event", "")).strip()
@@ -251,8 +256,20 @@ class RealtimeSession:
             await self.send("transcript_final", {"text": user_text})
             await self.send("thinking_started", {})
 
+            # 1. Append user message to history
+            self.message_history.append({"role": "user", "content": user_text})
+            
+            # 2. Keep history within limits
+            if len(self.message_history) > self.max_history:
+                self.message_history = self.message_history[-self.max_history:]
+
+            # 3. Construct full prompt for LLM
+            full_messages = [
+                {"role": "system", "content": settings.assistant_system_prompt}
+            ] + self.message_history
+
             assistant_text_chunks: list[str] = []
-            async for chunk in self.llm_client.stream_response(user_text):
+            async for chunk in self.llm_client.stream_response(full_messages):
                 if self.interrupted.is_set():
                     logger.info("Conversation turn interrupted during LLM stream.")
                     return
@@ -262,6 +279,9 @@ class RealtimeSession:
             assistant_text = "".join(assistant_text_chunks).strip()
             if not assistant_text:
                 assistant_text = "Maaf, saya belum bisa menghasilkan respons sekarang."
+            else:
+                # 4. Append assistant response to history
+                self.message_history.append({"role": "assistant", "content": assistant_text})
 
             logger.info(f"LLM response complete: '{assistant_text}'")
             await self.send("tts_started", {"text": assistant_text})
