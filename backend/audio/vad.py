@@ -44,7 +44,7 @@ class VADEngine:
             logger.info("Silero VAD model loaded.")
         return self._model, self._utils
 
-    def process_audio(self, audio_float32: np.ndarray) -> bool:
+    def process_audio(self, audio_float32: np.ndarray, threshold: float = 0.4) -> bool:
         """
         Processes audio and returns True if a transition from speaking to silence is detected.
         (End of speech detected).
@@ -66,9 +66,9 @@ class VADEngine:
             audio_tensor = torch.from_numpy(chunk)
             speech_prob = model(audio_tensor, self.sample_rate).item()
             
-            if speech_prob > 0.4: # Lowered threshold slightly for detection
+            if speech_prob > threshold: # Use dynamic threshold
                 if not self.is_speaking:
-                    logger.info(f"VAD: Speech started (prob={speech_prob:.4f})")
+                    logger.info(f"VAD: Speech started (prob={speech_prob:.4f}, threshold={threshold})")
                     self.is_speaking = True
                 self.silence_chunks = 0
             else:

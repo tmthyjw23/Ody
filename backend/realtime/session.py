@@ -219,18 +219,31 @@ class RealtimeSession:
             await asyncio.to_thread(self.wakeword_engine.process_audio, silence)
 
         # 2. IF ACTIVE, BUFFER AND PROCESS VAD/STT
-        if self.state == STATE_ACTIVE_LISTENING:
+        if self.state == STATE_ACTIVE_LISTENING or self.state == STATE_SPEAKING:
             self.audio_buffer.append_chunk(raw=raw, seq=seq, mime_type=mime_type)
             
+            # Use higher VAD threshold when assistant is speaking to ignore speaker bleed
+            # but still allow loud user interruptions.
+            vad_threshold = 0.8 if self.state == STATE_SPEAKING else 0.4
+            
             # Auto-stop via VAD - Moved to thread to prevent blocking
-            if await asyncio.to_thread(self.vad_engine.process_audio, audio_float32):
-                logger.info("VAD detected end of speech. Auto-stopping transcription turn.")
-                # We don't stop the mic stream, just the current turn and transcribe
-                await self._stop_listening_and_transcribe(manual=False)
+            if await asyncio.to_thread(self.vad_engine.process_audio, audio_float32, threshold=vad_threshold):
+                if self.state == STATE_SPEAKING:
+                    logger.info("VAD detected interruption during assistant speech!")
+                    await self.interrupt_generation()
+                    # Transition to active listening for the interruption
+                    self.state = STATE_ACTIVE_LISTENING
+                    self.audio_buffer.clear()
+                    await self.send("listening_started", {})
+                else:
+                    logger.info("VAD detected end of speech. Auto-stopping transcription turn.")
+                    # We don't stop the mic stream, just the current turn and transcribe
+                    await self._stop_listening_and_transcribe(manual=False)
                 return
 
             # Also emit partial transcripts so the user sees something happening
-            await self._maybe_emit_partial_transcript()
+            if self.state == STATE_ACTIVE_LISTENING:
+                await self._maybe_emit_partial_transcript()
         else:
             # For UX: Even when waiting, keep a small rolling buffer of recent audio 
             # so the "Bytes on backend" is not 0, and we have context if needed.

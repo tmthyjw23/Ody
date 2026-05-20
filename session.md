@@ -53,6 +53,11 @@
 
 ## 4. Recent Changes Log (History)
 
+* **2026-05-20: Audio Hardening & Sync Fix**
+    * **Feedback Loop:** Decoupled mic processor from speaker output in `page.tsx` to stop user speech from echoing.
+    * **Speaking Sync:** Refactored UI to trigger "Speaking" state and visualizers only when audio actually begins playing (`onplaying` event).
+    * **Smart Interruption:** Implemented dynamic VAD thresholds in `VADEngine`. Backend now ignores assistant speech bleed (threshold 0.8) while still allowing loud user interruptions.
+
 * **2026-05-20: Audio Visualizer Sync (The Pulsing Halo)**
     * **Web Audio API:** Integrated `AnalyserNode` to capture frequency and time-domain data from both microphone and TTS streams.
     * **Halo Visualizer:** Implemented a circular SVG waveform that reacts to audio frequencies around the Orb.
