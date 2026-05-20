@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 
 type AssistantState = "idle" | "waiting" | "listening" | "thinking" | "speaking";
@@ -14,26 +14,14 @@ type ServerEvent = {
 const WS_URL =
   process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:8001/ws/realtime";
 
-const STATUS_LABEL: Record<AssistantState, string> = {
-  idle: "Idle",
-  waiting: "Waiting for Wakeword",
-  listening: "Listening",
-  thinking: "Thinking",
-  speaking: "Speaking"
-};
-
 export default function HomePage() {
   const socketRef = useRef<WebSocket | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioSeqRef = useRef(0);
-  const [connected, setConnected] = useState(false);
   const [assistantState, setAssistantState] = useState<AssistantState>("idle");
   const [transcript, setTranscript] = useState("");
   const [assistantText, setAssistantText] = useState("");
-  const [inputText, setInputText] = useState("");
-  const [lastError, setLastError] = useState("");
   const micActiveRef = useRef(false);
   const [micActive, _setMicActive] = useState(false);
   
@@ -42,11 +30,6 @@ export default function HomePage() {
     _setMicActive(val);
   };
   const [micSupported, setMicSupported] = useState(true);
-  const [micChunksSent, setMicChunksSent] = useState(0);
-  const [micChunksReceived, setMicChunksReceived] = useState(0);
-  const [micBufferedBytes, setMicBufferedBytes] = useState(0);
-  const [micInfo, setMicInfo] = useState("Microphone idle");
-  const [micVolume, setMicVolume] = useState(0);
 
   useEffect(() => {
     if (
@@ -60,8 +43,8 @@ export default function HomePage() {
     const ws = new WebSocket(WS_URL);
     socketRef.current = ws;
 
-    ws.onopen = () => setConnected(true);
-    ws.onclose = () => setConnected(false);
+    ws.onopen = () => {};
+    ws.onclose = () => {};
     ws.onmessage = (raw) => {
       const message = JSON.parse(raw.data) as ServerEvent;
       handleServerEvent(message);
@@ -112,10 +95,6 @@ export default function HomePage() {
       });
       mediaStreamRef.current = stream;
       audioSeqRef.current = 0;
-      setMicChunksSent(0);
-      setMicChunksReceived(0);
-      setMicBufferedBytes(0);
-      setLastError("");
 
       const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
       if (audioContext.state === "suspended") {
@@ -133,17 +112,9 @@ export default function HomePage() {
 
       const mimeType = "audio/l16;rate=16000";
       sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 250 });
-      setMicInfo(`Mic streaming (PCM 16kHz)`);
 
       processor.onaudioprocess = (e) => {
         const inputData = e.inputBuffer.getChannelData(0);
-        let sum = 0;
-        for (let i = 0; i < inputData.length; i++) {
-          const val = inputData[i];
-          sum += val * val;
-        }
-        const rms = Math.sqrt(sum / inputData.length);
-        setMicVolume(rms);
 
         const pcmData = new Int16Array(inputData.length);
         for (let i = 0; i < inputData.length; i++) {
@@ -164,7 +135,6 @@ export default function HomePage() {
           seq: audioSeqRef.current,
           mime_type: mimeType
         });
-        setMicChunksSent((prev) => prev + 1);
       };
 
       (window as any).audioContext = audioContext;
@@ -174,8 +144,6 @@ export default function HomePage() {
       setAssistantState("waiting");
     } catch (err) {
       console.error("[DEBUG] Mic error:", err);
-      setLastError("Microphone permission denied or unavailable.");
-      setMicInfo("Microphone access failed");
     }
   };
 
@@ -197,8 +165,6 @@ export default function HomePage() {
     mediaStreamRef.current = null;
     sendEvent("audio_stream_stop", {});
     setMicActive(false);
-    setMicInfo("Microphone idle");
-    setMicVolume(0);
     setAssistantState((prev) => (prev === "listening" || prev === "waiting" ? "idle" : prev));
   };
 
@@ -243,6 +209,7 @@ export default function HomePage() {
       case "listening_started":
         setAssistantState("listening");
         setAssistantText("");
+        setTranscript("");
         interruptAudio();
         break;
       case "partial_transcript":
@@ -272,28 +239,14 @@ export default function HomePage() {
         setAssistantState(micActiveRef.current ? "waiting" : "idle");
         break;
       case "error":
-        setLastError(payloadText || "Unknown error");
         setAssistantState("idle");
         interruptAudio();
         break;
       case "audio_chunk_received":
-        setMicChunksReceived(Number(message.payload?.chunk_count ?? 0));
-        setMicBufferedBytes(Number(message.payload?.buffered_bytes ?? 0));
         break;
       default:
         break;
     }
-  };
-
-  const onSubmitUtterance = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const trimmed = inputText.trim();
-    if (!trimmed) {
-      return;
-    }
-    sendEvent("user_utterance", { text: trimmed });
-    setLastError("");
-    setInputText("");
   };
 
   return (
