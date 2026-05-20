@@ -1,0 +1,40 @@
+<h2>Design Spec: The Floating Essence</h2>
+<p class="subtitle">Minimalist Zero-UI with Glassmorphic Bottom Tray</p>
+
+<div class="section">
+  <h3>1. Visual Palette & Atmosphere</h3>
+  <ul>
+    <li><b>Background:</b> Solid #F9FAFB (Off-white/Apple-style) or extremely subtle mesh gradient.</li>
+    <li><b>Orb:</b> Centerpiece. High-fidelity radial gradient (Indigo to Purple). Soft glow (box-shadow).</li>
+    <li><b>Materials:</b> High use of <code>backdrop-filter: blur(12px)</code> for overlays.</li>
+  </ul>
+</div>
+
+<div class="section">
+  <h3>2. Components & Layout</h3>
+  <ul>
+    <li><b>Main Stage:</b> The Orb sits in the exact center of the viewport.</li>
+    <li><b>The Transcript Card:</b> 
+      <ul>
+        <li>Floating 24px from the bottom.</li>
+        <li>Width: ~80% of max-width (max 600px).</li>
+        <li>Glassmorphic: White (opacity 70%) + heavy blur + thin white border.</li>
+        <li>Animations: Slides up 20px and fades in when speech starts; reverses when idle.</li>
+      </ul>
+    </li>
+  </ul>
+</div>
+
+<div class="section">
+  <h3>3. Interaction States</h3>
+  <ul>
+    <li><b>Waiting:</b> Just the Orb, breathing slowly. No other UI elements visible.</li>
+    <li><b>Listening:</b> Orb pulses slightly faster. Transcript card slides up with "Listening..." placeholder.</li>
+    <li><b>Thinking:</b> Orb does a "swirling" animation or gentle expansion.</li>
+    <li><b>Speaking:</b> Orb pulses in sync with audio amplitude. Transcript card shows full response.</li>
+  </ul>
+</div>
+
+<div class="placeholder" style="padding: 20px; text-align: center; background: #f3f4f6; border-radius: 8px;">
+  <p>Does this architectural breakdown look right to you so far?</p>
+</div>

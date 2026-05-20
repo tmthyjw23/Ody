@@ -34,9 +34,10 @@ Create a `.env` file in the project root based on `.env.example`. You need:
 
 ## 3. How to Use (Hands-Free Loop)
 
-1. **Start Mic:** Click the "Start Mic" button. Allow microphone permissions.
+1. **Start Mic:** Hover your mouse near the very bottom edge of the screen to reveal the hidden technical controls. Click the "Start Mic" button. Allow microphone permissions.
 2. **Wake Ody:** Say clearly: **"Alexa"** or **"Hey Jarvis"**.
-3. **Orb Color:** The orb will glow brighter and status will change to **"Listening"**.
+3. **Immediate Response:** Ody will instantly reply **"Yes, Sir"** (without waiting for the internet).
+4. **Orb Color:** The orb will glow brighter and status will change to **"Listening"**.
 4. **Speak:** Talk to Ody naturally in Indonesian or English.
 5. **Auto-Stop:** Stop talking for about 2-3 seconds. Ody will automatically detect you're done.
 6. **Respond:** Ody will process (Thinking) and then speak back (Speaking).

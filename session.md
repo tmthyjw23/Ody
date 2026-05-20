@@ -28,6 +28,7 @@
 * **[VERIFIED]** **Communication:** WebSocket-first (`/ws/realtime`), event-driven.
 * **[VERIFIED]** **Frontend:** Next.js UI with PCM 16kHz audio capture and automatic TTS playback.
 * **[VERIFIED]** **Interruption Handling:** User speech or manual clicks stop ongoing assistant audio.
+* **[VERIFIED]** **Immediate Wakeword Response:** Pre-warmed TTS cache for instant "Yes, Sir" acknowledgment without LLM latency.
 
 ### Voice Pipeline (End-to-End Loop)
 * **[VERIFIED]** **Audio Transport:** Raw 16-bit PCM at 16kHz (Standardized).
@@ -52,14 +53,16 @@
 
 ## 4. Recent Changes Log (History)
 
-* **2026-05-17: Stability & Hands-Free Hardening**
-    * **Wakeword Logic Repair:** 
-        * Scaled input to int16 range (x32768) as required by openWakeWord models.
-        * Synced `step_size` to `chunk_size` (1280) to prevent stateful distortion.
-        * Implemented **Silence Flushing**: Engine is fed zeros when Ody is active to prevent ghost re-triggers.
-    * **VAD Stabilization:** Moved to `asyncio.to_thread` and increased silence threshold to 10 chunks (~2.5s) to prevent premature cut-offs.
-    * **Frontend Polish:** Reset mic gain to 1.0 to prevent clipping; added memory leak fixes for Blob URLs.
-    * **State Persistence:** Kept rolling buffer in `Waiting` state for better UI feedback (no more "0 bytes").
+* **2026-05-20: Hermes "Zero UI" Redesign**
+    * **Visual Identity:** Transitioned from a functional dashboard to a minimalist full-viewport stage using Tailwind CSS and CSS variables.
+    * **Orb Animation:** Implemented a high-fidelity breathing orb with Framer Motion that reacts visually to the assistant's state (`waiting`, `listening`, `thinking`, `speaking`).
+    * **Transcript Card:** Added a glassmorphic transcript card that smoothly slides up only during active interactions.
+    * **Technical Controls:** Hid technical buttons (Start Mic, Stop Mic) inside a subtle hover tray at the bottom edge to maximize immersion while preserving functionality.
+
+* **2026-05-20: Wakeword Multi-Trigger Fix**
+    * **WakewordEngine:** Modified `process_audio` to return immediately upon detection, preventing multiple "WAKEWORD DETECTED" events from a single buffer. Added `reset()` method to clear the internal buffer.
+    * **RealtimeSession:** Integrated `wakeword_engine.reset()` into `_on_wakeword_detected` and `_stop_listening_and_transcribe` to ensure a clean state when transitioning between waiting and active listening.
+    * **Stability:** Verified syntax via `py_compile`. Logic fixes address "ghost triggers" and redundant logs observed in `backend.log`.
 
 ---
 

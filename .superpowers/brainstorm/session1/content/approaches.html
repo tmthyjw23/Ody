@@ -1,0 +1,60 @@
+<h2>Proposed Design Directions</h2>
+<p class="subtitle">Based on your preference for Minimalism, Zero UI, and a Bottom Slide-up interaction.</p>
+
+<div class="split">
+  <div class="card" data-choice="essence" onclick="toggleSelect(this)">
+    <div class="card-body">
+      <div class="label">Recommended</div>
+      <h3>1. The Floating Essence</h3>
+      <p>A large, breathing orb takes center stage. The transcript appears as a <b>floating glassmorphic card</b> at the bottom center.</p>
+      <div class="pros-cons">
+        <div class="pros">
+          <ul>
+            <li>Maximum "Presence"</li>
+            <li>Feels like a living entity</li>
+            <li>Modern, fluid animations</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <ul>
+            <li>Less space for long text</li>
+          </ul>
+        </div>
+      </div>
+      <div class="mockup" style="height: 150px; background: #f9fafb; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; border-radius: 12px; border: 1px solid #e5e7eb;">
+        <div style="width: 50px; height: 50px; background: radial-gradient(circle, #6366f1 0%, #a855f7 100%); border-radius: 50%; filter: blur(2px); box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);"></div>
+        <div style="position: absolute; bottom: 10px; width: 80%; height: 40px; background: rgba(255,255,255,0.7); backdrop-filter: blur(10px); border-radius: 12px; border: 1px solid white; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: flex; align-items: center; padding: 0 10px; font-size: 10px; color: #6b7280;">
+          "Bagaimana cuaca hari ini?"
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" data-choice="horizon" onclick="toggleSelect(this)">
+    <div class="card-body">
+      <h3>2. The Split Horizon</h3>
+      <p>The orb sits in the upper third. The transcript slides up as a <b>clean, full-width solid tray</b> that feels like part of the floor.</p>
+      <div class="pros-cons">
+        <div class="pros">
+          <ul>
+            <li>Highly readable</li>
+            <li>Fits more content</li>
+            <li>Very stable & structured</li>
+          </ul>
+        </div>
+        <div class="cons">
+          <ul>
+            <li>Feels more like an "app"</li>
+          </ul>
+        </div>
+      </div>
+      <div class="mockup" style="height: 150px; background: #f9fafb; display: flex; flex-direction: column; align-items: center; justify-content: space-between; position: relative; border-radius: 12px; border: 1px solid #e5e7eb; overflow: hidden;">
+        <div style="width: 40px; height: 40px; background: radial-gradient(circle, #6366f1 0%, #a855f7 100%); border-radius: 50%; margin-top: 20px;"></div>
+        <div style="width: 100%; height: 60px; background: white; border-top: 1px solid #e5e7eb; padding: 10px; font-size: 10px; color: #6b7280;">
+          <b>Transcript:</b><br/>
+          "Bagaimana cuaca hari ini?"
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

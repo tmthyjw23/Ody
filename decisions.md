@@ -1,5 +1,29 @@
 # Architecture Decisions
 
+## 2026-05-20 - "Zero UI" Frontend Redesign (The Floating Essence)
+
+### Decision
+
+1.  **Layout Paradigm:** Moved from a traditional dashboard layout (sidebar, distinct panels) to a full-viewport, centered "stage" focusing entirely on the AI presence.
+2.  **State-Driven UI:** All informational UI (like transcripts) is hidden by default (`opacity-0`) and only appears conditionally via Framer Motion when `assistantState` changes from `idle` or `waiting`.
+3.  **Theme Standardization:** Mapped Tailwind CSS configuration directly to CSS variables defined in `globals.css` to enable easier theming and maintain consistency.
+
+### Why
+
+- The primary product philosophy states the assistant should "feel alive" and "slightly futuristic". The old dashboard felt like a diagnostic tool.
+- Hiding the UI by default reduces visual clutter and reinforces the voice-first nature of the product. The user is talking to the *Orb*, not a text box.
+- Standardizing the theme ensures that any future visual iterations (e.g., Dark Mode) can be handled natively without hunting down hex codes in React components.
+
+### Tradeoffs
+
+- Pros:
+  - Vastly improved aesthetics and immersion.
+  - Aligns with the "calm intelligent assistant" vision.
+  - Smoother state transitions using Framer Motion.
+- Cons:
+  - Technical controls (like mic toggles) had to be hidden in a hover tray, slightly reducing accessibility for debugging.
+  - Less screen real estate dedicated to long conversational history (optimized for current turn only).
+
 ## 2026-05-17 - Phase 1 Baseline Realtime Loop
 (Existing decisions kept for history...)
 
@@ -31,3 +55,23 @@
 
 ## 2026-05-17 - Performance and Stability Hardening
 (Existing singleton and port decisions kept...)
+
+## 2026-05-19 - Immediate Wakeword Response (Zero Latency Acknowledgment)
+
+### Decision
+
+1.  **TTS Pre-warming:** Implemented a startup task in `TTSEngine` to pre-generate and cache audio for common short responses (e.g., "Yes, Sir").
+2.  **Bypassing LLM:** Wakeword acknowledgment skips the LLM chain and is triggered directly from the `RealtimeSession` detection callback.
+
+### Why
+
+- **Responsiveness:** Waiting for LLM inference (even Groq) adds ~500ms-1s of latency. Acknowledging the wakeword immediately (<50ms) makes the assistant feel "alive" and confirms the system is listening.
+- **Cache vs Pre-recorded:** Using pre-warmed TTS (Kokoro) instead of static `.wav` files maintains voice consistency and allows for easy updates to the acknowledgment text without needing new assets.
+
+### Tradeoffs
+
+- Pros:
+  - Instant user feedback.
+  - No LLM API costs for simple acknowledgments.
+- Cons:
+  - Slight increase in startup time (~1-2s) to pre-warm the cache.
