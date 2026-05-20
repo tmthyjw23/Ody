@@ -305,6 +305,27 @@ export default function HomePage() {
           transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
         />
       </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 40 }}
+        animate={{ 
+          opacity: (assistantState === "idle" || assistantState === "waiting") ? 0 : 1,
+          y: (assistantState === "idle" || assistantState === "waiting") ? 40 : 0
+        }}
+        className="fixed bottom-12 left-1/2 z-20 w-[90%] max-w-2xl -translate-x-1/2 overflow-hidden rounded-[24px] border border-white/40 bg-white/70 p-6 shadow-2xl backdrop-blur-2xl"
+      >
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted/60 mb-2">
+          {assistantState === "listening" ? "Listening..." : "Conversation"}
+        </p>
+        <div className="space-y-4">
+          {transcript && (
+            <p className="text-lg font-medium leading-tight text-text/80">{transcript}</p>
+          )}
+          {assistantText && (
+            <p className="text-xl font-semibold leading-snug text-text">{assistantText}</p>
+          )}
+        </div>
+      </motion.div>
     </main>
   );
 }
