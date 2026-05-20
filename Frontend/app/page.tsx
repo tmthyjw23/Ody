@@ -279,6 +279,13 @@ export default function HomePage() {
           )}
         </div>
       </motion.div>
+
+      <div className="fixed bottom-4 left-0 right-0 flex justify-center gap-4 opacity-0 transition-opacity hover:opacity-100 z-50">
+        <button onClick={() => { sendEvent("simulate_wakeword"); interruptAudio(); }} className="rounded-lg bg-black/10 px-3 py-1 text-xs text-muted hover:bg-black/20">Activate</button>
+        <button onClick={() => { sendEvent("interrupt"); interruptAudio(); }} className="rounded-lg bg-black/10 px-3 py-1 text-xs text-muted hover:bg-black/20">Interrupt</button>
+        <button onClick={startMic} disabled={!micSupported || micActive} className="rounded-lg bg-black/10 px-3 py-1 text-xs text-muted hover:bg-black/20 disabled:opacity-50">Start Mic</button>
+        <button onClick={stopMic} disabled={!micSupported || !micActive} className="rounded-lg bg-black/10 px-3 py-1 text-xs text-muted hover:bg-black/20 disabled:opacity-50">Stop Mic</button>
+      </div>
     </main>
   );
 }
