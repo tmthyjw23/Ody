@@ -5,12 +5,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: "#08131f",
-        panel: "#0f2133",
-        accent: "#57d4ff",
-        accentSoft: "#9be8ff",
-        text: "#e8f2ff",
-        muted: "#8fa8c0"
+        bg: "var(--bg)",
+        panel: "var(--panel)",
+        accent: "var(--accent)",
+        accentSoft: "var(--accentSoft)",
+        text: "var(--text)",
+        muted: "var(--muted)"
       },
       fontFamily: {
         sans: ["'Space Grotesk'", "ui-sans-serif", "system-ui", "sans-serif"]
