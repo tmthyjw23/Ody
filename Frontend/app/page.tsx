@@ -31,6 +31,14 @@ export default function HomePage() {
   };
   const [micSupported, setMicSupported] = useState(true);
 
+  const orbColors = {
+    idle: "from-gray-400 to-gray-500",
+    waiting: "from-cyan-500 to-blue-500",
+    listening: "from-emerald-400 to-cyan-500",
+    thinking: "from-indigo-500 to-purple-600",
+    speaking: "from-rose-400 to-orange-500",
+  };
+
   useEffect(() => {
     if (
       typeof window === "undefined" ||
@@ -261,7 +269,7 @@ export default function HomePage() {
           {assistantState.replace("_", " ")}
         </motion.p>
         <motion.div
-          className="relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 shadow-[0_0_50px_rgba(99,102,241,0.4)]"
+          className={`relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr ${orbColors[assistantState]} shadow-[0_0_50px_rgba(99,102,241,0.4)]`}
           animate={orbAnimation}
           transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
         />
