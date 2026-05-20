@@ -5,6 +5,7 @@ import base64
 import binascii
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from fastapi import WebSocket
@@ -45,12 +46,27 @@ class RealtimeSession:
     # Hands-free state
     state: str = STATE_WAITING_FOR_WAKEWORD
 
+    # Activity Tracking
+    last_activity_timestamp: float = field(default_factory=lambda: datetime.now().timestamp())
+
     # Conversation History
     message_history: list[dict[str, str]] = field(default_factory=list)
     max_history: int = 10
 
+    async def _update_activity(self):
+        self.last_activity_timestamp = datetime.now().timestamp()
+
+    async def _check_memory_ttl(self):
+        now = datetime.now().timestamp()
+        if now - self.last_activity_timestamp > 600: # 10 minutes
+            if self.message_history:
+                logger.info("Memory TTL exceeded. Clearing message history.")
+                self.message_history = []
 
     async def handle_message(self, message: dict[str, Any]) -> None:
+        await self._check_memory_ttl()
+        await self._update_activity()
+        
         event_name = str(message.get("event", "")).strip()
         payload = message.get("payload", {}) or {}
 
