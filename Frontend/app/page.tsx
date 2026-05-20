@@ -14,11 +14,27 @@ type ServerEvent = {
 const WS_URL =
   process.env.NEXT_PUBLIC_WS_URL?.trim() || "ws://localhost:8001/ws/realtime";
 
+// SVG helper for circular waveform
+const getCircularPath = (data: Uint8Array, radius: number, centerX: number, centerY: number) => {
+  const points = [];
+  const numPoints = data.length;
+  for (let i = 0; i < numPoints; i++) {
+    const angle = (i / numPoints) * Math.PI * 2;
+    const amplitude = (data[i] / 255) * 30; // Max vibration 30px
+    const x = centerX + (radius + amplitude) * Math.cos(angle);
+    const y = centerY + (radius + amplitude) * Math.sin(angle);
+    points.push(`${i === 0 ? "M" : "L"} ${x} ${y}`);
+  }
+  return points.join(" ") + " Z";
+};
+
 export default function HomePage() {
   const socketRef = useRef<WebSocket | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioSeqRef = useRef(0);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const [audioLevel, setAudioLevel] = useState(0);
   const [assistantState, setAssistantState] = useState<AssistantState>("idle");
   const [transcript, setTranscript] = useState("");
   const [assistantText, setAssistantText] = useState("");
@@ -66,6 +82,39 @@ export default function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Animation Loop for Visualizer
+  useEffect(() => {
+    let rafId: number;
+    const update = () => {
+      if (analyserRef.current) {
+        const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+        analyserRef.current.getByteFrequencyData(dataArray);
+        
+        const path = getCircularPath(dataArray, 100, 150, 150);
+        const pathEl = document.getElementById("halo-path");
+        if (pathEl) pathEl.setAttribute("d", path);
+
+        // Calculate RMS for Orb scaling
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i] * dataArray[i];
+        }
+        const rms = Math.sqrt(sum / dataArray.length) / 255;
+        
+        // Simple smoothing (LERP)
+        setAudioLevel(prev => prev * 0.7 + rms * 0.3);
+      }
+      rafId = requestAnimationFrame(update);
+    };
+    update();
+    return () => cancelAnimationFrame(rafId);
+  }, []);
+
+  const orbScale = useMemo(() => {
+    const baseScale = assistantState === "idle" ? 1 : 1.05;
+    return baseScale + (audioLevel * 0.3); // Pulse up to 1.3
+  }, [assistantState, audioLevel]);
+
   const orbAnimation = useMemo(() => {
     switch (assistantState) {
       case "waiting":
@@ -112,11 +161,17 @@ export default function HomePage() {
       const source = audioContext.createMediaStreamSource(stream);
       const gainNode = audioContext.createGain();
       gainNode.gain.value = 1.0; 
+      
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      analyserRef.current = analyser;
+
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
       source.connect(gainNode);
-      gainNode.connect(processor);
-      processor.connect(audioContext.destination);
+      gainNode.connect(analyser);
+      analyser.connect(processor);
+      // Removed connection to destination to stop feedback loop
 
       const mimeType = "audio/l16;rate=16000";
       sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 250 });
@@ -179,6 +234,12 @@ export default function HomePage() {
   const playAudio = (base64Data: string, mimeType: string) => {
     try {
       interruptAudio();
+      
+      const audioContext = (window as any).audioContext;
+      if (audioContext && audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+
       const binaryString = window.atob(base64Data);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
@@ -188,6 +249,22 @@ export default function HomePage() {
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       audioPlayerRef.current = audio;
+
+      // Connect TTS to same analyzer
+      if (audioContext && analyserRef.current) {
+        try {
+          const ttsSource = audioContext.createMediaElementSource(audio);
+          ttsSource.connect(analyserRef.current);
+          analyserRef.current.connect(audioContext.destination);
+        } catch (e) {
+          console.warn("[DEBUG] Failed to connect TTS to analyzer:", e);
+        }
+      }
+
+      audio.onplaying = () => {
+        setAssistantState("speaking");
+      };
+
       audio.onended = () => {
         URL.revokeObjectURL(url);
         audioPlayerRef.current = null;
@@ -235,7 +312,7 @@ export default function HomePage() {
         setAssistantState("thinking");
         break;
       case "tts_started":
-        setAssistantState("speaking");
+        // Removed setAssistantState("speaking") to sync with actual playback in playAudio
         break;
       case "tts_audio":
         if (typeof message.payload?.audio === "string") {
@@ -260,6 +337,21 @@ export default function HomePage() {
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-bg text-text selection:bg-accent/20">
       <div className="relative flex h-full w-full flex-col items-center justify-center">
+        {/* SVG Halo Visualizer */}
+        <svg className="absolute h-[320px] w-[320px] pointer-events-none z-0" viewBox="0 0 300 300">
+          <motion.path
+            id="halo-path"
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: (assistantState === "listening" || assistantState === "speaking") ? 0.5 : 0 }}
+            className="transition-opacity duration-500"
+            style={{ filter: "drop-shadow(0 0 8px var(--accent))" }}
+          />
+        </svg>
+
         <motion.p
           key={assistantState}
           initial={{ opacity: 0, y: -10 }}
@@ -270,8 +362,11 @@ export default function HomePage() {
         </motion.p>
         <motion.div
           className={`relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr ${orbColors[assistantState]} shadow-[0_0_50px_rgba(99,102,241,0.4)]`}
-          animate={orbAnimation}
-          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
+          animate={{ 
+            ...orbAnimation,
+            scale: orbScale 
+          }}
+          transition={{ duration: 0.1, ease: "linear" }}
         />
       </div>
 
