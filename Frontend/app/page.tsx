@@ -30,13 +30,15 @@ const getCircularPath = (data: Uint8Array, radius: number, centerX: number, cent
 
 export default function HomePage() {
   const socketRef = useRef<WebSocket | null>(null);
-  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const activeTtsSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioSeqRef = useRef(0);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
   const [isConnectionUnstable, setIsConnectionUnstable] = useState(false);
   const lastPongRef = useRef(Date.now());
+  const isInitialResponseRef = useRef(false); // New
   const [assistantState, setAssistantState] = useState<AssistantState>("idle");
   const [transcript, setTranscript] = useState("");
   const [assistantText, setAssistantText] = useState("");
@@ -166,24 +168,21 @@ export default function HomePage() {
       audioSeqRef.current = 0;
 
       const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
-      if (audioContext.state === "suspended") {
-        await audioContext.resume();
-      }
-      
-      const source = audioContext.createMediaStreamSource(stream);
-      const gainNode = audioContext.createGain();
-      gainNode.gain.value = 1.0; 
-      
+      audioContextRef.current = audioContext;
+
       const analyser = audioContext.createAnalyser();
       analyser.fftSize = 256;
       analyserRef.current = analyser;
 
+      const source = audioContext.createMediaStreamSource(stream);
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
-      source.connect(gainNode);
-      gainNode.connect(analyser);
-      analyser.connect(processor);
-      // Removed connection to destination to stop feedback loop
+      // Route 1: Mic to Visualizer (Dead end)
+      source.connect(analyser);
+
+      // Route 2: Mic to Backend
+      source.connect(processor);
+      processor.connect(audioContext.destination); // Required for processor to fire
 
       const mimeType = "audio/l16;rate=16000";
       sendEvent("audio_stream_start", { mime_type: mimeType, chunk_ms: 250 });
@@ -243,59 +242,56 @@ export default function HomePage() {
     setAssistantState((prev) => (prev === "listening" || prev === "waiting" ? "idle" : prev));
   };
 
-  const playAudio = (base64Data: string, mimeType: string) => {
+  const playAudio = async (base64Data: string) => {
     try {
       interruptAudio();
       
-      const audioContext = (window as any).audioContext;
-      if (audioContext && audioContext.state === "suspended") {
-        audioContext.resume();
-      }
+      const ctx = audioContextRef.current;
+      if (!ctx) return;
+      if (ctx.state === "suspended") await ctx.resume();
 
       const binaryString = window.atob(base64Data);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
         bytes[i] = binaryString.charCodeAt(i);
       }
-      const blob = new Blob([bytes], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audioPlayerRef.current = audio;
+      
+      // Decode audio data for exact sync
+      const audioBuffer = await ctx.decodeAudioData(bytes.buffer);
+      const sourceNode = ctx.createBufferSource();
+      sourceNode.buffer = audioBuffer;
+      activeTtsSourceRef.current = sourceNode;
 
-      // Connect TTS to same analyzer
-      if (audioContext && analyserRef.current) {
-        try {
-          const ttsSource = audioContext.createMediaElementSource(audio);
-          ttsSource.connect(analyserRef.current);
-          analyserRef.current.connect(audioContext.destination);
-        } catch (e) {
-          console.warn("[DEBUG] Failed to connect TTS to analyzer:", e);
-        }
+      // Route TTS to Speakers AND Visualizer
+      sourceNode.connect(ctx.destination);
+      if (analyserRef.current) {
+        sourceNode.connect(analyserRef.current);
       }
 
-      audio.onplaying = () => {
-        setAssistantState("speaking");
+      sourceNode.onended = () => {
+        const nextState = isInitialResponseRef.current ? "listening" : (micActiveRef.current ? "waiting" : "idle");
+        setAssistantState(nextState);
+        activeTtsSourceRef.current = null;
+        isInitialResponseRef.current = false;
+        sendEvent("tts_finished");
       };
 
-      audio.onended = () => {
-        URL.revokeObjectURL(url);
-        audioPlayerRef.current = null;
-      };
-      audio.play().catch((err) => {
-        console.error("[DEBUG] Audio playback failed:", err);
-      });
+      sourceNode.start();
+      setAssistantState("speaking");
     } catch (err) {
-      console.error("[DEBUG] Failed to process TTS audio:", err);
+      console.error("[DEBUG] TTS playback failed:", err);
     }
   };
 
   const interruptAudio = () => {
-    if (audioPlayerRef.current) {
-      audioPlayerRef.current.pause();
-      if (audioPlayerRef.current.src) {
-        URL.revokeObjectURL(audioPlayerRef.current.src);
+    if (activeTtsSourceRef.current) {
+      try {
+        activeTtsSourceRef.current.stop();
+      } catch (e) {
+        // Already stopped or not started
       }
-      audioPlayerRef.current = null;
+      activeTtsSourceRef.current.disconnect();
+      activeTtsSourceRef.current = null;
     }
   };
 
@@ -317,6 +313,7 @@ export default function HomePage() {
         break;
       case "wakeword_detected":
       case "listening_started":
+        isInitialResponseRef.current = !!message.payload?.initial;
         setAssistantState("listening");
         setAssistantText("");
         setTranscript("");
@@ -343,7 +340,7 @@ export default function HomePage() {
         break;
       case "tts_audio":
         if (typeof message.payload?.audio === "string") {
-          playAudio(message.payload.audio, String(message.payload.mime_type || "audio/wav"));
+          playAudio(message.payload.audio);
         }
         break;
       case "tts_finished":
