@@ -35,6 +35,8 @@ export default function HomePage() {
   const audioSeqRef = useRef(0);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [isConnectionUnstable, setIsConnectionUnstable] = useState(false);
+  const lastPongRef = useRef(Date.now());
   const [assistantState, setAssistantState] = useState<AssistantState>("idle");
   const [transcript, setTranscript] = useState("");
   const [assistantText, setAssistantText] = useState("");
@@ -80,6 +82,16 @@ export default function HomePage() {
       socketRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      sendEvent("ping");
+      if (Date.now() - lastPongRef.current > 15000) {
+        setIsConnectionUnstable(true);
+      }
+    }, 10000);
+    return () => clearInterval(interval);
   }, []);
 
   // Animation Loop for Visualizer
@@ -290,6 +302,10 @@ export default function HomePage() {
   const handleServerEvent = (message: ServerEvent) => {
     const payloadText = String(message.payload?.text ?? message.payload?.message ?? "");
     switch (message.event) {
+      case "pong":
+        lastPongRef.current = Date.now();
+        setIsConnectionUnstable(false);
+        break;
       case "wakeword_detected":
       case "listening_started":
         setAssistantState("listening");
@@ -361,7 +377,7 @@ export default function HomePage() {
           {assistantState.replace("_", " ")}
         </motion.p>
         <motion.div
-          className={`relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr ${orbColors[assistantState]} shadow-[0_0_50px_rgba(99,102,241,0.4)]`}
+          className={`relative z-10 h-48 w-48 rounded-full bg-gradient-to-tr ${isConnectionUnstable ? "from-amber-400 to-amber-600" : orbColors[assistantState]} shadow-[0_0_50px_rgba(99,102,241,0.4)]`}
           animate={{ 
             ...orbAnimation,
             scale: orbScale 
