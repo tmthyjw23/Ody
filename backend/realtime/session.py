@@ -47,6 +47,7 @@ class RealtimeSession:
     # Hands-free state
     state: str = STATE_WAITING_FOR_WAKEWORD
     _is_wakeword_ack: bool = False
+    tts_worker_task: asyncio.Task[None] | None = None
 
     # Activity Tracking
     last_activity_timestamp: float = field(default_factory=lambda: datetime.now().timestamp())
@@ -57,6 +58,60 @@ class RealtimeSession:
 
     async def _update_activity(self):
         self.last_activity_timestamp = datetime.now().timestamp()
+
+    def _extract_sentences_from_buffer(self, buffer: str) -> tuple[list[str], str]:
+        import re
+        # Split by sentence boundaries but keep the delimiter
+        # Regex explanation: (?<=[.?!]) - lookbehind for sentence enders
+        # \s+ - one or more whitespace characters
+        # | \n+ - OR one or more newlines
+        parts = re.split(r"(?<=[.?!])\s+|\n+", buffer)
+        
+        if len(parts) <= 1:
+            return [], buffer
+            
+        completed = [p.strip() for p in parts[:-1] if p.strip()]
+        remaining = parts[-1]
+        return completed, remaining
+
+    async def _tts_worker(self, queue: asyncio.Queue[str | None]) -> None:
+        logger.info("TTS Worker started.")
+        await self.send("tts_started", {})
+        self.state = STATE_SPEAKING
+
+        try:
+            while True:
+                sentence = await queue.get()
+                if sentence is None:
+                    logger.info("TTS Worker received sentinel. Exiting.")
+                    queue.task_done()
+                    break
+
+                if self.interrupted.is_set():
+                    logger.info("TTS Worker interrupted. Exiting.")
+                    queue.task_done()
+                    break
+
+                logger.info(f"TTS Worker: Synthesizing sentence: '{sentence}'")
+                if settings.tts_enabled:
+                    try:
+                        audio_bytes = await self.tts_engine.generate_audio(sentence)
+                        if audio_bytes and not self.interrupted.is_set():
+                            logger.info(f"TTS Worker: Sending tts_audio ({len(audio_bytes)} bytes) for: '{sentence}'")
+                            audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
+                            await self.send("tts_audio", {"audio": audio_b64, "mime_type": "audio/wav"})
+                        elif not audio_bytes:
+                            logger.warning(f"TTS Worker: Generated 0 bytes for sentence: '{sentence}'")
+                    except Exception as e:
+                        logger.error(f"TTS Worker error generating/sending audio: {e}")
+                        await self.send("error", {"message": f"TTS chunk failed: {e}"})
+                
+                queue.task_done()
+        except asyncio.CancelledError:
+            logger.info("TTS Worker cancelled.")
+        finally:
+            await self.send("tts_stream_end", {})
+            logger.info("TTS Worker finished.")
 
     async def _check_memory_ttl(self):
         now = datetime.now().timestamp()
@@ -319,41 +374,41 @@ class RealtimeSession:
             ] + self.message_history
 
             assistant_text_chunks: list[str] = []
+            sentence_buffer = ""
+            sentence_queue: asyncio.Queue[str | None] = asyncio.Queue()
+            self.tts_worker_task = asyncio.create_task(self._tts_worker(sentence_queue))
+
             async for chunk in self.llm_client.stream_response(full_messages):
                 if self.interrupted.is_set():
                     logger.info("Conversation turn interrupted during LLM stream.")
+                    sentence_queue.put_nowait(None)
                     return
                 assistant_text_chunks.append(chunk)
                 await self.send("llm_response_chunk", {"text": chunk})
+                
+                sentence_buffer += chunk
+                completed_sentences, sentence_buffer = self._extract_sentences_from_buffer(sentence_buffer)
+                for sentence in completed_sentences:
+                    sentence_queue.put_nowait(sentence)
 
             assistant_text = "".join(assistant_text_chunks).strip()
             if not assistant_text:
                 assistant_text = "Maaf, saya belum bisa menghasilkan respons sekarang."
-            else:
-                # 4. Append assistant response to history
                 self.message_history.append({"role": "assistant", "content": assistant_text})
+                sentence_queue.put_nowait(assistant_text)
+            else:
+                self.message_history.append({"role": "assistant", "content": assistant_text})
+                remaining_sentence = sentence_buffer.strip()
+                if remaining_sentence:
+                    sentence_queue.put_nowait(remaining_sentence)
 
-            logger.info(f"LLM response complete: '{assistant_text}'")
-            await self.send("tts_started", {"text": assistant_text})
-            self.state = STATE_SPEAKING
+            # Signal worker to finish
+            sentence_queue.put_nowait(None)
+            
+            if self.tts_worker_task:
+                await self.tts_worker_task
 
-            if settings.tts_enabled:
-                try:
-                    logger.info(f"Requesting TTS audio for {len(assistant_text)} chars...")
-                    audio_bytes = await self.tts_engine.generate_audio(assistant_text)
-                    if audio_bytes and not self.interrupted.is_set():
-                        logger.info(f"Sending tts_audio ({len(audio_bytes)} bytes)")
-                        audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
-                        await self.send("tts_audio", {"audio": audio_b64, "mime_type": "audio/wav"})
-                    elif not audio_bytes:
-                        logger.warning("TTS generation returned 0 bytes! Check engines.")
-                    elif self.interrupted.is_set():
-                        logger.info("TTS generation finished but session was interrupted.")
-                except Exception as tts_error:
-                    logger.error(f"TTS generation error: {tts_error}")
-                    await self.send("error", {"message": f"TTS generation failed: {tts_error}"})
-
-            # Wait a bit if we are simulating or just to give frontend time
+            # Fallback for when TTS is disabled to simulate thinking/speaking time
             if not settings.tts_enabled:
                 await asyncio.sleep(min(1.5, max(0.2, len(assistant_text) / 70)))
 
@@ -361,10 +416,8 @@ class RealtimeSession:
                 logger.info("Conversation turn interrupted at the end.")
                 return
             
-            # Note: We no longer send tts_finished from here, 
-            # we wait for the frontend to report it.
             await self.send("assistant_idle", {})
-            logger.info("Conversation turn sent to TTS.")
+            logger.info(f"Conversation turn complete. Assistant text: {assistant_text}")
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001
@@ -426,6 +479,15 @@ class RealtimeSession:
     async def interrupt_generation(self) -> None:
         self.interrupted.set()
         self._is_wakeword_ack = False
+        
+        if self.tts_worker_task and not self.tts_worker_task.done():
+            self.tts_worker_task.cancel()
+            try:
+                await self.tts_worker_task
+            except asyncio.CancelledError:
+                pass
+        self.tts_worker_task = None
+
         if self.current_task and not self.current_task.done():
             self.current_task.cancel()
             try:
