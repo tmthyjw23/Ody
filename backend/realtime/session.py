@@ -46,6 +46,7 @@ class RealtimeSession:
     
     # Hands-free state
     state: str = STATE_WAITING_FOR_WAKEWORD
+    _is_wakeword_ack: bool = False
 
     # Activity Tracking
     last_activity_timestamp: float = field(default_factory=lambda: datetime.now().timestamp())
@@ -134,11 +135,15 @@ class RealtimeSession:
             # If we were speaking a wakeword response, go to listening.
             # If we were speaking an LLM response, go to waiting for wakeword.
             if self.state == STATE_SPEAKING:
-                # Decide next state based on whether we have recent user audio
-                if self.audio_buffer.chunk_count > 0:
-                     self.state = STATE_ACTIVE_LISTENING
+                if self._is_wakeword_ack:
+                    self.state = STATE_ACTIVE_LISTENING
+                    self.audio_buffer.clear()
+                    self._is_wakeword_ack = False
                 else:
-                     self.state = STATE_WAITING_FOR_WAKEWORD
+                    self.state = STATE_WAITING_FOR_WAKEWORD
+                    self.audio_buffer.clear()
+                    self.wakeword_engine.reset()
+                    self.vad_engine.reset()
             logger.info(f"TTS finished event received. Backend state -> {self.state}")
             return
 
@@ -148,6 +153,7 @@ class RealtimeSession:
         logger.info(f"Transitioning to ACTIVE_LISTENING via: {wakeword_name}")
         await self.interrupt_generation()
         self.state = STATE_SPEAKING # High threshold mode
+        self._is_wakeword_ack = True
         self.audio_buffer.clear() # Clear wakeword audio from buffer
         self.vad_engine.reset()
         self.wakeword_engine.reset() # Reset engine to clear its internal buffer too
@@ -188,6 +194,7 @@ class RealtimeSession:
         
         # Reset to waiting for wakeword for next turn
         self.state = STATE_WAITING_FOR_WAKEWORD
+        self._is_wakeword_ack = False
         self.audio_buffer.clear()
         self.wakeword_engine.reset()
         
@@ -418,6 +425,7 @@ class RealtimeSession:
 
     async def interrupt_generation(self) -> None:
         self.interrupted.set()
+        self._is_wakeword_ack = False
         if self.current_task and not self.current_task.done():
             self.current_task.cancel()
             try:
