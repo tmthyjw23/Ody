@@ -24,6 +24,7 @@ class VADEngine:
         # How many chunks of silence before we consider speech ended
         # At ~250ms per chunk (from frontend), 10 chunks is ~2.5 seconds
         self.speech_end_threshold = 10 
+        self._residual_buffer = np.zeros(0, dtype=np.float32)
         
         logger.info("VADEngine initialized.")
         # Preload model to reduce runtime latency
