@@ -39,6 +39,9 @@ export default function HomePage() {
   const [isConnectionUnstable, setIsConnectionUnstable] = useState(false);
   const lastPongRef = useRef(Date.now());
   const isInitialResponseRef = useRef(false); // New
+  const ttsQueueRef = useRef<string[]>([]);
+  const isPlayingTtsRef = useRef<boolean>(false);
+  const ttsStreamFinishedRef = useRef<boolean>(true);
   const [assistantState, setAssistantState] = useState<AssistantState>("idle");
   const [transcript, setTranscript] = useState("");
   const [assistantText, setAssistantText] = useState("");
