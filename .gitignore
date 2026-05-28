@@ -38,6 +38,8 @@ node_modules/
 out/
 build/
 
+space/
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
